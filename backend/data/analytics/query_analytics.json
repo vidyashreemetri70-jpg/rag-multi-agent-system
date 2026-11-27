@@ -3665,5 +3665,240 @@
         "weak_retrieval": false,
         "knowledge_gap": true,
         "response_time": 0.0483
+    },
+    {
+        "timestamp": "2026-10-26T19:19:49.037877",
+        "query": "what is the Artificial Intelligence",
+        "query_type": "ambiguous",
+        "domain": "unknown",
+        "confidence": 0.9,
+        "retrieval_confidence": 0.0,
+        "low_confidence": false,
+        "answered": false,
+        "response_status": "clarification",
+        "needs_clarification": true,
+        "retrieved_documents": [],
+        "retrieval_count": 0,
+        "relevance_distances": [],
+        "best_retrieval_distance": null,
+        "weak_retrieval": false,
+        "knowledge_gap": false,
+        "response_time": 0.0003
+    },
+    {
+        "timestamp": "2026-10-26T19:20:15.787424",
+        "query": "what is the Artificial Intelligence?",
+        "query_type": "factual",
+        "domain": "unknown",
+        "confidence": 0.9,
+        "retrieval_confidence": 0.6178044080734253,
+        "low_confidence": false,
+        "answered": true,
+        "response_status": "answered",
+        "needs_clarification": false,
+        "retrieved_documents": [
+            "AI_Basics.pdf",
+            "Artificial Intelligence Basics.txt",
+            "AI_Basics.pdf"
+        ],
+        "retrieval_count": 3,
+        "relevance_distances": [
+            0.3821955919265747,
+            0.4680729806423187,
+            0.753334641456604
+        ],
+        "best_retrieval_distance": 0.3821955919265747,
+        "weak_retrieval": false,
+        "knowledge_gap": false,
+        "response_time": 15.5719
+    },
+    {
+        "timestamp": "2026-10-26T19:25:58.255269",
+        "query": "what is Artificial intelligence?",
+        "query_type": "factual",
+        "domain": "unknown",
+        "confidence": 0.9,
+        "retrieval_confidence": 0.657867044210434,
+        "low_confidence": false,
+        "answered": true,
+        "response_status": "answered",
+        "needs_clarification": false,
+        "retrieved_documents": [
+            "AI_Basics.pdf",
+            "Artificial Intelligence Basics.txt",
+            "AI_Basics.pdf"
+        ],
+        "retrieval_count": 3,
+        "relevance_distances": [
+            0.34213295578956604,
+            0.43828943371772766,
+            0.7539811134338379
+        ],
+        "best_retrieval_distance": 0.34213295578956604,
+        "weak_retrieval": false,
+        "knowledge_gap": false,
+        "response_time": 13.8457
+    },
+    {
+        "timestamp": "2026-11-05T11:51:33.482145",
+        "query": "what is the artificial intelligence ?",
+        "query_type": "factual",
+        "domain": "unknown",
+        "confidence": 0.9,
+        "retrieval_confidence": 0.6178044080734253,
+        "low_confidence": false,
+        "answered": true,
+        "response_status": "answered",
+        "needs_clarification": false,
+        "retrieved_documents": [
+            "AI_Basics.pdf",
+            "Artificial Intelligence Basics.txt",
+            "AI_Basics.pdf"
+        ],
+        "retrieval_count": 3,
+        "relevance_distances": [
+            0.3821955919265747,
+            0.4680729806423187,
+            0.753334641456604
+        ],
+        "best_retrieval_distance": 0.3821955919265747,
+        "weak_retrieval": false,
+        "knowledge_gap": false,
+        "response_time": 27.2349
+    },
+    {
+        "timestamp": "2026-11-05T12:05:22.836731",
+        "query": "what is the artificial intelligence ?",
+        "query_type": "factual",
+        "domain": "unknown",
+        "confidence": 0.9,
+        "retrieval_confidence": 0.6178044080734253,
+        "low_confidence": false,
+        "answered": true,
+        "response_status": "answered",
+        "needs_clarification": false,
+        "retrieved_documents": [
+            "AI_Basics.pdf",
+            "Artificial Intelligence Basics.txt",
+            "AI_Basics.pdf"
+        ],
+        "retrieval_count": 3,
+        "relevance_distances": [
+            0.3821955919265747,
+            0.4680729806423187,
+            0.753334641456604
+        ],
+        "best_retrieval_distance": 0.3821955919265747,
+        "weak_retrieval": false,
+        "knowledge_gap": false,
+        "response_time": 16.6802
+    },
+    {
+        "timestamp": "2026-11-06T11:42:27.892928",
+        "query": "what is the artificial intelligence?",
+        "query_type": "factual",
+        "domain": "unknown",
+        "confidence": 0.9,
+        "retrieval_confidence": 0.6178044080734253,
+        "low_confidence": false,
+        "answered": true,
+        "response_status": "answered",
+        "needs_clarification": false,
+        "retrieved_documents": [
+            "AI_Basics.pdf",
+            "Artificial Intelligence Basics.txt",
+            "AI_Basics.pdf"
+        ],
+        "retrieval_count": 3,
+        "relevance_distances": [
+            0.3821955919265747,
+            0.4680729806423187,
+            0.753334641456604
+        ],
+        "best_retrieval_distance": 0.3821955919265747,
+        "weak_retrieval": false,
+        "knowledge_gap": false,
+        "response_time": 16.7704
+    },
+    {
+        "timestamp": "2026-11-06T11:46:49.414910",
+        "query": "what is the AI?",
+        "query_type": "factual",
+        "domain": "unknown",
+        "confidence": 0.9,
+        "retrieval_confidence": 0.4290786385536194,
+        "low_confidence": false,
+        "answered": true,
+        "response_status": "answered",
+        "needs_clarification": false,
+        "retrieved_documents": [
+            "AI_Basics.pdf",
+            "Artificial Intelligence Basics.txt",
+            "AI_Basics.pdf"
+        ],
+        "retrieval_count": 3,
+        "relevance_distances": [
+            0.5709213614463806,
+            0.6520460844039917,
+            0.6990359425544739
+        ],
+        "best_retrieval_distance": 0.5709213614463806,
+        "weak_retrieval": false,
+        "knowledge_gap": false,
+        "response_time": 10.5505
+    },
+    {
+        "timestamp": "2026-11-27T14:48:35.754312",
+        "query": "what is the Artificial Intelligence?",
+        "query_type": "factual",
+        "domain": "unknown",
+        "confidence": 0.9,
+        "retrieval_confidence": 0.6178044080734253,
+        "low_confidence": false,
+        "answered": true,
+        "response_status": "answered",
+        "needs_clarification": false,
+        "retrieved_documents": [
+            "AI_Basics.pdf",
+            "Artificial Intelligence Basics.txt",
+            "AI_Basics.pdf"
+        ],
+        "retrieval_count": 3,
+        "relevance_distances": [
+            0.3821955919265747,
+            0.4680729806423187,
+            0.753334641456604
+        ],
+        "best_retrieval_distance": 0.3821955919265747,
+        "weak_retrieval": false,
+        "knowledge_gap": false,
+        "response_time": 17.645
+    },
+    {
+        "timestamp": "2026-11-27T14:48:37.817717",
+        "query": "what is the Artificial Intelligence?",
+        "query_type": "factual",
+        "domain": "unknown",
+        "confidence": 0.9,
+        "retrieval_confidence": 0.6178044080734253,
+        "low_confidence": false,
+        "answered": true,
+        "response_status": "answered",
+        "needs_clarification": false,
+        "retrieved_documents": [
+            "AI_Basics.pdf",
+            "Artificial Intelligence Basics.txt",
+            "AI_Basics.pdf"
+        ],
+        "retrieval_count": 3,
+        "relevance_distances": [
+            0.3821955919265747,
+            0.4680729806423187,
+            0.753334641456604
+        ],
+        "best_retrieval_distance": 0.3821955919265747,
+        "weak_retrieval": false,
+        "knowledge_gap": false,
+        "response_time": 8.2384
     }
 ]

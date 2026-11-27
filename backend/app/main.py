@@ -36,15 +36,18 @@ app = FastAPI(title="AI Knowledge Retrieval Platform")
 # CORS
 # ===============================
 
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "http://127.0.0.1:5500",
-        "http://localhost:5500"
+        "http://localhost:5500",
+        "https://fancy-pasca-877a94.netlify.app"
     ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+
 )
 
 
