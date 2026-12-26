@@ -140,7 +140,7 @@ async def upload_file(file: UploadFile = File(...)):
 
         # Import document processing only when uploading.
         from app.document_processor import extract_text, clean_text
-        from app.chunker import chunk_text
+        from app.chunking import chunk_text
         from app.embeddings import create_embeddings
         from app.vector_store import add_documents
 
