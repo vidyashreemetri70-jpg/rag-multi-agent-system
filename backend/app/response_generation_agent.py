@@ -1,19 +1,22 @@
-import requests
+
+import os
+import httpx
+
+
+GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
 
 
 def generate_response(query, retrieved_results):
 
-    # =====================================================
-    # RETRIEVED INFORMATION
-    # =====================================================
+    if not retrieved_results:
+        return (
+            f"{query}\n"
+            "- Information not found in the knowledge base."
+        )
 
     context = "\n".join(
-        retrieved_results
+        str(item) for item in retrieved_results
     )
-
-    # =====================================================
-    # LLM PROMPT
-    # =====================================================
 
     prompt = f"""
 You are a document-based AI knowledge assistant.
@@ -24,74 +27,58 @@ CURRENT USER QUESTION:
 RETRIEVED INFORMATION:
 {context}
 
-IMPORTANT:
-
-Answer ONLY the CURRENT USER QUESTION shown above.
-
-Do NOT use previous questions.
-Do NOT create previous questions.
-Do NOT repeat previous questions.
-Do NOT split the current question.
-Do NOT create additional questions.
-Do NOT include conversation history.
-Do NOT mention the user's previous query.
-
-RULES:
+IMPORTANT RULES:
 
 1. Answer only the current user question.
+2. Use ONLY the retrieved information.
+3. Do not use outside knowledge.
+4. Do not guess or invent information.
+5. If the information is insufficient, write:
+   Information not found in the knowledge base.
+6. Keep the answer simple and direct.
+7. Do not include an introduction or conclusion.
+8. Do not create additional questions.
+9. Do not include conversation history.
 
-2. Use ONLY information from RETRIEVED INFORMATION.
+Return exactly this format:
 
-3. Do NOT use outside knowledge.
-
-4. Do NOT guess.
-
-5. Do NOT invent information.
-
-6. If the retrieved information does not contain
-enough information to answer the question, write:
-
-- Information not found in the knowledge base.
-
-7. Keep the answer simple and direct.
-
-8. Do not include an introduction.
-
-9. Do not include a conclusion.
-
-10. Do not create numbered questions.
-
-11. Do not create multiple questions.
-
-12. Return exactly this format:
-
-<current question>
+{query}
 - <answer>
 
 Do not return anything else.
-
-CURRENT USER QUESTION:
-{query}
-
-Now answer ONLY this question.
 """
 
-    # =====================================================
-    # CALL OLLAMA
-    # =====================================================
+    api_key = os.getenv("GROQ_API_KEY")
 
-    response = requests.post(
-        "http://127.0.0.1:11434/api/generate",
+    if not api_key:
+        raise ValueError("GROQ_API_KEY is not configured.")
+
+    response = httpx.post(
+        GROQ_API_URL,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json"
+        },
         json={
-            "model": "llama3.2",
-            "prompt": prompt,
-            "stream": False,
-            "options": {
-                "temperature": 0
-            }
-        }
+            "model": os.getenv(
+                "GROQ_MODEL",
+                "llama-3.3-70b-versatile"
+            ),
+            "messages": [
+                {
+                    "role": "user",
+                    "content": prompt
+                }
+            ],
+            "temperature": 0
+        },
+        timeout=90.0
     )
 
     response.raise_for_status()
 
-    return response.json()["response"].strip()
+    result = response.json()
+
+    return (
+        result["choices"][0]["message"]["content"].strip()
+    )
