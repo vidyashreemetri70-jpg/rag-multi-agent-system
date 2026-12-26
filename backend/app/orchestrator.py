@@ -1,3 +1,4 @@
+
 import re
 import time
 
@@ -13,10 +14,10 @@ from app.query_analytics import record_query
 
 
 # ============================================================
-# M4 CLARIFICATION STATE
+# SESSION-SPECIFIC CLARIFICATION STATE
 # ============================================================
 
-pending_query = None
+pending_queries = {}
 
 
 # ============================================================
@@ -24,7 +25,6 @@ pending_query = None
 # ============================================================
 
 def extract_topic(previous_query):
-
     q = previous_query.strip().rstrip("?")
 
     match = re.match(
@@ -53,63 +53,47 @@ def extract_topic(previous_query):
 # ============================================================
 
 def resolve_context(query, recent_memory):
-
     if not recent_memory:
         return query
 
     previous_query = recent_memory[-1]["query"]
-
     topic = extract_topic(previous_query)
 
     query_clean = query.strip()
     query_lower = query_clean.lower()
 
-    if query_lower in [
-        "tell me about it",
-        "tell me about this",
-        "tell me about that"
-    ]:
-        return f"Tell me about {topic}."
+    context_questions = {
+        "tell me about it": f"Tell me about {topic}.",
+        "tell me about this": f"Tell me about {topic}.",
+        "tell me about that": f"Tell me about {topic}.",
+        "why is it important?": f"Why is {topic} important?",
+        "why is it important": f"Why is {topic} important?",
+        "why is this important?": f"Why is {topic} important?",
+        "why is this important": f"Why is {topic} important?",
+        "why is that important?": f"Why is {topic} important?",
+        "why is that important": f"Why is {topic} important?",
+        "what is it?": f"What is {topic}?",
+        "what is it": f"What is {topic}?",
+        "what is this?": f"What is {topic}?",
+        "what is this": f"What is {topic}?",
+        "what is that?": f"What is {topic}?",
+        "what is that": f"What is {topic}?",
+        "how does it work?": f"How does {topic} work?",
+        "how does it work": f"How does {topic} work?",
+        "how does this work?": f"How does {topic} work?",
+        "how does this work": f"How does {topic} work?",
+        "how does that work?": f"How does {topic} work?",
+        "how does that work": f"How does {topic} work?",
+        "how can it be used?": f"How can {topic} be used?",
+        "how can it be used": f"How can {topic} be used?",
+        "how is it used?": f"How can {topic} be used?",
+        "how is it used": f"How can {topic} be used?"
+    }
 
-    if query_lower in [
-        "why is it important?",
-        "why is it important",
-        "why is this important?",
-        "why is this important",
-        "why is that important?",
-        "why is that important"
-    ]:
-        return f"Why is {topic} important?"
+    if query_lower in context_questions:
+        return context_questions[query_lower]
 
-    if query_lower in [
-        "what is it?",
-        "what is it",
-        "what is this?",
-        "what is this",
-        "what is that?",
-        "what is that"
-    ]:
-        return f"What is {topic}?"
-
-    if query_lower in [
-        "how does it work?",
-        "how does it work",
-        "how does this work?",
-        "how does this work",
-        "how does that work?",
-        "how does that work"
-    ]:
-        return f"How does {topic} work?"
-
-    if query_lower in [
-        "how can it be used?",
-        "how can it be used",
-        "how is it used?",
-        "how is it used"
-    ]:
-        return f"How can {topic} be used?"
-
-    resolved_query = re.sub(
+    return re.sub(
         r"\b(it|this|that)\b",
         topic,
         query_clean,
@@ -117,15 +101,12 @@ def resolve_context(query, recent_memory):
         flags=re.IGNORECASE
     )
 
-    return resolved_query
-
 
 # ============================================================
 # DETECT NEW QUESTION
 # ============================================================
 
 def is_new_question(query):
-
     words = (
         query.lower()
         .replace("?", "")
@@ -136,25 +117,13 @@ def is_new_question(query):
     if not words:
         return False
 
-    question_words = [
-        "what",
-        "why",
-        "how",
-        "when",
-        "where",
-        "which",
-        "who",
-        "can",
-        "does",
-        "do",
-        "is",
-        "are"
-    ]
+    question_words = {
+        "what", "why", "how", "when", "where",
+        "which", "who", "can", "does", "do",
+        "is", "are"
+    }
 
-    return (
-        len(words) >= 2
-        and words[0] in question_words
-    )
+    return len(words) >= 2 and words[0] in question_words
 
 
 # ============================================================
@@ -162,78 +131,44 @@ def is_new_question(query):
 # ============================================================
 
 def resolve_clarification(original_query, clarification_response):
-
     original_lower = original_query.lower()
     response_lower = clarification_response.lower().strip()
 
-    # --------------------------------------------------------
-    # SENSOR CLARIFICATION
-    # --------------------------------------------------------
-
     if "sensor" in original_lower:
+        sensor_types = [
+            "soil moisture sensor",
+            "temperature sensor",
+            "humidity sensor",
+            "light sensor",
+            "pressure sensor"
+        ]
 
-        if "soil moisture sensor" in response_lower:
-
-            return "What is a soil moisture sensor?"
-
-        if "temperature sensor" in response_lower:
-
-            return "What is a temperature sensor?"
-
-        if "humidity sensor" in response_lower:
-
-            return "What is a humidity sensor?"
-
-        if "light sensor" in response_lower:
-
-            return "What is a light sensor?"
-
-        if "pressure sensor" in response_lower:
-
-            return "What is a pressure sensor?"
-
-    # --------------------------------------------------------
-    # If the clarification response is already a complete
-    # question, use it directly.
-    # --------------------------------------------------------
+        for sensor_type in sensor_types:
+            if sensor_type in response_lower:
+                return f"What is a {sensor_type}?"
 
     if is_new_question(clarification_response):
-
         return clarification_response
 
-    # --------------------------------------------------------
-    # General clarification
-    # --------------------------------------------------------
-
-    return (
-        original_query
-        + " "
-        + clarification_response
-    )
+    return original_query + " " + clarification_response
 
 
 # ============================================================
 # PROCESS USER QUERY
 # ============================================================
 
-def process_query(query):
-
-    global pending_query
-
+def process_query(query, session_id="default"):
     start_time = time.perf_counter()
 
     query = str(query).strip()
+    session_id = str(session_id).strip() or "default"
 
     # ========================================================
     # EMPTY QUERY
     # ========================================================
 
     if not query:
-
-        response_time = (
-            time.perf_counter()
-            - start_time
-        )
+        response_time = time.perf_counter() - start_time
 
         record_query(
             query=query,
@@ -259,41 +194,25 @@ def process_query(query):
         }
 
     # ========================================================
-    # HANDLE PENDING CLARIFICATION
+    # HANDLE THIS SESSION'S PENDING CLARIFICATION
     # ========================================================
 
     clarification_resolved = False
 
-    if pending_query is not None:
-
-        original_query = pending_query.strip()
-
+    if session_id in pending_queries:
+        original_query = pending_queries[session_id].strip()
         clarification_response = query.strip()
 
-        # ----------------------------------------------------
-        # IMPORTANT DUPLICATE PROTECTION
-        #
-        # If the frontend accidentally sends the original
-        # clarification query again, do NOT treat it as the
-        # user's clarification answer.
-        # ----------------------------------------------------
-
-        if (
-            clarification_response.lower()
-            == original_query.lower()
-        ):
-
+        # Duplicate protection: keep the pending question.
+        if clarification_response.lower() == original_query.lower():
             if "sensor" in original_query.lower():
-
                 clarification_question = (
                     "Could you clarify which type of sensor "
                     "you mean? For example, a soil moisture "
                     "sensor, temperature sensor, or another "
                     "type of sensor?"
                 )
-
             else:
-
                 clarification_question = (
                     "Could you please provide more details "
                     "about your question?"
@@ -302,49 +221,20 @@ def process_query(query):
             return {
                 "query": original_query,
                 "needs_clarification": True,
-                "clarification_question":
-                    clarification_question,
-                "answer":
-                    clarification_question
+                "clarification_question": clarification_question,
+                "answer": clarification_question
             }
 
-        # ----------------------------------------------------
-        # NEW QUESTION
-        #
-        # Example:
-        #
-        # Previous:
-        # Tell me about sensors.
-        #
-        # New:
-        # What is artificial intelligence?
-        #
-        # Process the new question independently.
-        # ----------------------------------------------------
-
-        if is_new_question(
-            clarification_response
-        ):
-
+        # A new complete question replaces the pending question.
+        if is_new_question(clarification_response):
             query = clarification_response
-
         else:
-
-            # ------------------------------------------------
-            # ACTUAL CLARIFICATION ANSWER
-            # ------------------------------------------------
-
             query = resolve_clarification(
                 original_query,
                 clarification_response
             )
 
-        # ----------------------------------------------------
-        # Clear pending state immediately.
-        # ----------------------------------------------------
-
-        pending_query = None
-
+        pending_queries.pop(session_id, None)
         clarification_resolved = True
 
     # ========================================================
@@ -352,25 +242,19 @@ def process_query(query):
     # ========================================================
 
     if not clarification_resolved:
-
         clarification = check_clarification(query)
 
         if clarification["needs_clarification"]:
+            pending_queries[session_id] = query
 
-            pending_query = query
-
-            response_time = (
-                time.perf_counter()
-                - start_time
-            )
+            response_time = time.perf_counter() - start_time
 
             record_query(
                 query=query,
-                query_type=
-                    clarification.get(
-                        "clarification_type",
-                        "ambiguous"
-                    ),
+                query_type=clarification.get(
+                    "clarification_type",
+                    "ambiguous"
+                ),
                 confidence=0.0,
                 retrieval_confidence=0.0,
                 answered=False,
@@ -385,18 +269,17 @@ def process_query(query):
             return {
                 "query": query,
                 "needs_clarification": True,
-                "clarification_question":
-                    clarification["question"],
-                "answer":
-                    clarification["question"]
+                "clarification_question": clarification["question"],
+                "answer": clarification["question"]
             }
 
     # ========================================================
-    # GET RECENT CONVERSATION MEMORY
+    # GET THIS SESSION'S CONVERSATION MEMORY
     # ========================================================
 
     recent_memory = get_recent_memory(
-        limit=3
+        limit=3,
+        session_id=session_id
     )
 
     # ========================================================
@@ -412,30 +295,23 @@ def process_query(query):
     # QUERY UNDERSTANDING
     # ========================================================
 
-    understanding = classify_query(
-        resolved_query
-    )
+    understanding = classify_query(resolved_query)
 
     # ========================================================
-    # M4.3 AMBIGUOUS QUERY HANDLING
-    #
-    # Only run this for queries that were NOT already resolved
-    # through the clarification flow.
+    # AMBIGUOUS QUERY HANDLING
     # ========================================================
 
     if (
         understanding["query_type"] == "ambiguous"
         and not clarification_resolved
     ):
-
-        pending_query = query
+        pending_queries[session_id] = query
 
         clarification_question = (
             "Could you please clarify your question?"
         )
 
         if "sensor" in query.lower():
-
             clarification_question = (
                 "Could you clarify which type of sensor "
                 "you mean? For example, a soil moisture "
@@ -443,17 +319,12 @@ def process_query(query):
                 "type of sensor?"
             )
 
-        response_time = (
-            time.perf_counter()
-            - start_time
-        )
+        response_time = time.perf_counter() - start_time
 
         record_query(
             query=query,
-            query_type=
-                understanding["query_type"],
-            confidence=
-                understanding["confidence"],
+            query_type=understanding["query_type"],
+            confidence=understanding["confidence"],
             retrieval_confidence=0.0,
             answered=False,
             needs_clarification=True,
@@ -467,16 +338,12 @@ def process_query(query):
         return {
             "query": query,
             "resolved_query": resolved_query,
-            "query_type":
-                understanding["query_type"],
-            "confidence":
-                understanding["confidence"],
+            "query_type": understanding["query_type"],
+            "confidence": understanding["confidence"],
             "retrieval_confidence": 0.0,
             "needs_clarification": True,
-            "clarification_question":
-                clarification_question,
-            "answer":
-                clarification_question,
+            "clarification_question": clarification_question,
+            "answer": clarification_question,
             "evidence": []
         }
 
@@ -484,46 +351,24 @@ def process_query(query):
     # RETRIEVAL
     # ========================================================
 
-    retrieved = retrieve_documents(
-        resolved_query
-    )
+    retrieved = retrieve_documents(resolved_query)
 
-    documents = retrieved.get(
-        "documents",
-        []
-    )
-
-    metadatas = retrieved.get(
-        "metadatas",
-        []
-    )
-
-    distances = retrieved.get(
-        "distances",
-        []
-    )
+    documents = retrieved.get("documents", [])
+    metadatas = retrieved.get("metadatas", [])
+    distances = retrieved.get("distances", [])
 
     # ========================================================
-    # M4.3 RETRIEVAL CONFIDENCE
+    # RETRIEVAL CONFIDENCE
     # ========================================================
 
     if distances:
-
-        best_distance = min(
-            float(distance)
-            for distance in distances
-        )
+        best_distance = min(float(distance) for distance in distances)
 
         retrieval_confidence = max(
             0.0,
-            min(
-                1.0,
-                1.0 - best_distance
-            )
+            min(1.0, 1.0 - best_distance)
         )
-
     else:
-
         retrieval_confidence = 0.0
 
     # ========================================================
@@ -531,25 +376,18 @@ def process_query(query):
     # ========================================================
 
     if not documents:
-
         answer = (
             "Information not found "
             "in the knowledge base."
         )
 
-        response_time = (
-            time.perf_counter()
-            - start_time
-        )
+        response_time = time.perf_counter() - start_time
 
         record_query(
             query=query,
-            query_type=
-                understanding["query_type"],
-            confidence=
-                understanding["confidence"],
-            retrieval_confidence=
-                retrieval_confidence,
+            query_type=understanding["query_type"],
+            confidence=understanding["confidence"],
+            retrieval_confidence=retrieval_confidence,
             answered=False,
             needs_clarification=False,
             retrieved_documents=[],
@@ -559,20 +397,14 @@ def process_query(query):
             response_time=response_time
         )
 
-        add_memory(
-            query,
-            answer
-        )
+        add_memory(query, answer, session_id=session_id)
 
         return {
             "query": query,
             "resolved_query": resolved_query,
-            "query_type":
-                understanding["query_type"],
-            "confidence":
-                understanding["confidence"],
-            "retrieval_confidence":
-                retrieval_confidence,
+            "query_type": understanding["query_type"],
+            "confidence": understanding["confidence"],
+            "retrieval_confidence": retrieval_confidence,
             "needs_clarification": False,
             "answer": answer,
             "evidence": []
@@ -594,52 +426,28 @@ def process_query(query):
     evidence = []
 
     for i, document in enumerate(documents):
-
-        metadata = {}
-
-        if i < len(metadatas):
-
-            metadata = (
-                metadatas[i]
-                or {}
-            )
-
-        distance = None
-
-        if i < len(distances):
-
-            distance = distances[i]
+        metadata = metadatas[i] or {} if i < len(metadatas) else {}
+        distance = distances[i] if i < len(distances) else None
 
         evidence.append({
-            "document":
-                metadata.get(
-                    "document_name",
-                    "Unknown document"
-                ),
-
-            "file_type":
-                metadata.get(
-                    "file_type",
-                    "Unknown"
-                ),
-
-            "chunk_id":
-                metadata.get(
-                    "chunk_id",
-                    f"chunk_{i}"
-                ),
-
-            "citation_id":
-                metadata.get(
-                    "citation_id",
-                    "Not available"
-                ),
-
-            "distance":
-                distance,
-
-            "content":
-                document
+            "document": metadata.get(
+                "document_name",
+                "Unknown document"
+            ),
+            "file_type": metadata.get(
+                "file_type",
+                "Unknown"
+            ),
+            "chunk_id": metadata.get(
+                "chunk_id",
+                f"chunk_{i}"
+            ),
+            "citation_id": metadata.get(
+                "citation_id",
+                "Not available"
+            ),
+            "distance": distance,
+            "content": document
         })
 
     # ========================================================
@@ -649,56 +457,40 @@ def process_query(query):
     retrieved_document_names = []
 
     for metadata in metadatas:
-
         metadata = metadata or {}
 
         retrieved_document_names.append(
-            metadata.get(
-                "document_name",
-                "Unknown"
-            )
+            metadata.get("document_name", "Unknown")
         )
 
     # ========================================================
-    # RESPONSE TIME
+    # RECORD ANALYTICS
     # ========================================================
 
-    response_time = (
-        time.perf_counter()
-        - start_time
-    )
-
-    # ========================================================
-    # RECORD SUCCESSFUL QUERY
-    # ========================================================
+    response_time = time.perf_counter() - start_time
 
     record_query(
         query=query,
-        query_type=
-            understanding["query_type"],
-        confidence=
-            understanding["confidence"],
-        retrieval_confidence=
-            retrieval_confidence,
-            
+        query_type=understanding["query_type"],
+        confidence=understanding["confidence"],
+        retrieval_confidence=retrieval_confidence,
         answered=True,
         needs_clarification=False,
-        retrieved_documents=
-            retrieved_document_names,
-        relevance_distances=
-            distances,
+        retrieved_documents=retrieved_document_names,
+        relevance_distances=distances,
         knowledge_gap=False,
         response_status="answered",
         response_time=response_time
     )
 
     # ========================================================
-    # STORE CONVERSATION MEMORY
+    # STORE MEMORY FOR THIS SESSION
     # ========================================================
 
     add_memory(
         query,
-        answer
+        answer,
+        session_id=session_id
     )
 
     # ========================================================
@@ -708,18 +500,11 @@ def process_query(query):
     return {
         "query": query,
         "resolved_query": resolved_query,
-        "query_type":
-            understanding["query_type"],
-        "confidence":
-            understanding["confidence"],
-        "retrieval_confidence":
-            retrieval_confidence,
+        "query_type": understanding["query_type"],
+        "confidence": understanding["confidence"],
+        "retrieval_confidence": retrieval_confidence,
         "needs_clarification": False,
         "answer": answer,
         "evidence": evidence,
-        "response_time":
-            round(
-                response_time,
-                4
-            )
+        "response_time": round(response_time, 4)
     }
