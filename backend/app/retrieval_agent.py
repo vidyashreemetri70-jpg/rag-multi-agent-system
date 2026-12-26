@@ -1,10 +1,11 @@
+
 from app.embeddings import create_embeddings
 from app.vector_store import search_documents
 
 
-# ============================================================
-# M4.3 RETRIEVAL OPTIMIZATION
-# ============================================================
+# ==========================================
+# DOCUMENT RETRIEVAL
+# ==========================================
 
 def retrieve_documents(
     query,
@@ -12,65 +13,85 @@ def retrieve_documents(
     threshold=0.90
 ):
 
-    # --------------------------------------------------------
-    # Create embedding for the user's question
-    # --------------------------------------------------------
+    query = str(query).strip()
 
-    query_embedding = create_embeddings([query])[0]
-
-    # --------------------------------------------------------
-    # Search the knowledge base
-    # --------------------------------------------------------
-
-    results = search_documents(
-        query_embedding,
-        n_results=top_k
-    )
-
-    # --------------------------------------------------------
-    # Check whether Chroma returned results
-    # --------------------------------------------------------
-
-    if (
-        not results.get("documents")
-        or not results["documents"][0]
-    ):
+    if not query:
         return {
             "documents": [],
             "metadatas": [],
             "distances": []
         }
 
+    # ======================================
+    # CREATE QUERY EMBEDDING
+    # ======================================
+
+    embeddings = create_embeddings([query])
+
+    if not embeddings:
+        return {
+            "documents": [],
+            "metadatas": [],
+            "distances": []
+        }
+
+    query_embedding = embeddings[0]
+
+    # ======================================
+    # SEARCH VECTOR DATABASE
+    # ======================================
+
+    results = search_documents(
+        query_embedding,
+        n_results=top_k
+    )
+
+    if not results or not results.get("documents"):
+        return {
+            "documents": [],
+            "metadatas": [],
+            "distances": []
+        }
+
+    documents_result = results["documents"][0] or []
+    metadatas_result = results["metadatas"][0] or []
+    distances_result = results["distances"][0] or []
+
+    # ======================================
+    # FILTER RELEVANT RESULTS
+    # ======================================
+
     documents = []
     metadatas = []
     distances = []
 
-    # --------------------------------------------------------
-    # Keep only sufficiently relevant results
-    # --------------------------------------------------------
+    for i, distance in enumerate(distances_result):
 
-    for i, distance in enumerate(
-        results["distances"][0]
-    ):
+        if i >= len(documents_result):
+            break
 
-        # M4.3 relevance filtering
-        if distance <= threshold:
+        if distance is None:
+            continue
+
+        if float(distance) <= threshold:
 
             documents.append(
-                results["documents"][0][i]
+                documents_result[i]
             )
 
             metadatas.append(
-                results["metadatas"][0][i]
+                metadatas_result[i]
+                if i < len(metadatas_result)
+                else {}
             )
 
             distances.append(
-                distance
+                float(distance)
             )
 
-    # --------------------------------------------------------
-    # Return only relevant documents
-    # --------------------------------------------------------
+    # ======================================
+    # RETURN RESULTS
+    # ======================================
 
     return {
         "documents": documents,
