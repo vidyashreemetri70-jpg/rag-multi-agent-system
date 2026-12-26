@@ -367,7 +367,9 @@ async function askQuestion(
                     },
 
                     body: JSON.stringify({
-                        query: query
+                        query: query,
+                        session_id: SESSION_ID
+})
                     })
                 }
             );
