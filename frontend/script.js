@@ -1,5 +1,17 @@
-const API_URL = "http://127.0.0.1:8000";
+const API_URL = "YOUR_RENDER_BACKEND_URL";
 
+function getSessionId() {
+    let sessionId = sessionStorage.getItem("rag_session_id");
+
+    if (!sessionId) {
+        sessionId = crypto.randomUUID();
+        sessionStorage.setItem("rag_session_id", sessionId);
+    }
+
+    return sessionId;
+}
+
+const SESSION_ID = getSessionId();
 let mediaRecorder = null;
 let audioChunks = [];
 let isListening = false;
