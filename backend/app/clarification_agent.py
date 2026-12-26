@@ -1,174 +1,98 @@
+
 import re
 
 
 def check_clarification(query):
 
-    query = query.strip()
+    query = str(query).strip()
     query_lower = query.lower()
 
-    # ============================================================
     # EMPTY QUERY
-    # ============================================================
-
     if not query:
-
         return {
             "needs_clarification": True,
             "clarification_type": "incomplete",
-            "question":
-                "Could you please enter your question?"
+            "question": "Could you please enter your question?"
         }
 
-    # ============================================================
-    # REMOVE PUNCTUATION
-    # ============================================================
-
-    clean_query = re.sub(
-        r"[^\w\s]",
-        "",
-        query_lower
-    )
-
+    clean_query = re.sub(r"[^\w\s]", " ", query_lower)
     words = clean_query.split()
 
-    # ============================================================
-    # VERY SHORT / INCOMPLETE QUERIES
-    # ============================================================
-
-    if len(words) < 3:
-
+    # VERY SHORT QUERIES
+    if len(words) < 2:
         return {
             "needs_clarification": True,
             "clarification_type": "incomplete",
-            "question":
-                "Could you please provide more details about your question?"
+            "question": "Could you please provide more details about your question?"
         }
 
-    # ============================================================
-    # AMBIGUOUS REFERENCE WORDS
-    # ============================================================
+    # AMBIGUOUS REFERENCES
+    ambiguous_words = {
+        "it", "this", "that", "they", "them", "something"
+    }
 
-    ambiguous_words = [
-        "it",
-        "this",
-        "that",
-        "they",
-        "them",
-        "something"
-    ]
+    if ambiguous_words.intersection(words):
+        return {
+            "needs_clarification": True,
+            "clarification_type": "ambiguous",
+            "question": "Could you please clarify what you are referring to?"
+        }
 
-    for word in ambiguous_words:
-
-        if word in words:
-
-            return {
-                "needs_clarification": True,
-                "clarification_type": "ambiguous",
-                "question":
-                    "Could you please clarify what you are referring to?"
-            }
-
-    # ============================================================
-    # BROAD / AMBIGUOUS TOPICS
-    # ============================================================
-
-    # These queries are too broad to determine the exact topic.
-    # They should trigger clarification instead of retrieval.
-
+    # BROAD TOPICS
     broad_topics = {
-
         "sensor": (
             "Could you clarify which type of sensor you mean? "
-            "For example, a soil moisture sensor, temperature sensor, "
-            "or another type of sensor?"
+            "For example, a soil moisture sensor or temperature sensor?"
         ),
-
         "sensors": (
             "Could you clarify which type of sensor you mean? "
-            "For example, a soil moisture sensor, temperature sensor, "
-            "or another type of sensor?"
+            "For example, a soil moisture sensor or temperature sensor?"
         ),
-
         "ai": (
             "Could you clarify what aspect of artificial intelligence "
-            "you would like to know about, such as its definition, "
-            "applications, or limitations?"
+            "you would like to know about?"
         ),
-
         "artificial intelligence": (
             "Could you clarify what aspect of artificial intelligence "
-            "you would like to know about, such as its definition, "
-            "applications, or limitations?"
+            "you would like to know about?"
         )
+    }
+
+    specific_words = {
+        "what", "how", "why", "when", "where", "which",
+        "difference", "application", "applications",
+        "benefits", "advantages", "limitations", "uses", "used"
     }
 
     for topic, question in broad_topics.items():
 
         if topic in clean_query:
-
-            # Do not trigger for already specific questions.
-            specific_question_words = [
-                "what",
-                "how",
-                "why",
-                "when",
-                "where",
-                "which",
-                "difference",
-                "application",
-                "applications",
-                "benefits",
-                "advantages",
-                "limitations",
-                "uses",
-                "used"
-            ]
-
-            has_specific_question = any(
-                word in words
-                for word in specific_question_words
+            has_specific_question = bool(
+                specific_words.intersection(words)
             )
 
             if not has_specific_question:
-
                 return {
                     "needs_clarification": True,
                     "clarification_type": "ambiguous",
                     "question": question
                 }
 
-    # ============================================================
     # MULTI-PART QUERY DETECTION
-    # ============================================================
+    question_words = {
+        "what", "why", "how", "when", "where", "which"
+    }
 
-    question_words = [
-        "what",
-        "why",
-        "how",
-        "when",
-        "where",
-        "which"
-    ]
-
-    question_count = 0
-
-    for word in question_words:
-
-        if word in words:
-            question_count += 1
+    question_count = len(question_words.intersection(words))
 
     if query.count("?") > 1 or question_count > 1:
-
         return {
             "needs_clarification": False,
             "clarification_type": "multi_part",
             "question": ""
         }
 
-    # ============================================================
     # NORMAL QUERY
-    # ============================================================
-
     return {
         "needs_clarification": False,
         "clarification_type": "clear",
