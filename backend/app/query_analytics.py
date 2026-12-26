@@ -8,7 +8,8 @@ from collections import Counter
 # M4.1 QUERY ANALYTICS & KNOWLEDGE GAP DETECTION
 # ============================================================
 
-ANALYTICS_DIR = Path("data/analytics")
+BASE_DIR = Path(__file__).resolve().parent.parent
+ANALYTICS_DIR = BASE_DIR / "data" / "analytics"
 
 ANALYTICS_DIR.mkdir(
     parents=True,
