@@ -1,5 +1,4 @@
-const API_URL = "YOUR_RENDER_BACKEND_URL";
-
+const API_URL = "https://rag-multi-agent-system.onrender.com";
 function getSessionId() {
     let sessionId = sessionStorage.getItem("rag_session_id");
 
