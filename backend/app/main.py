@@ -1,11 +1,26 @@
 
 import os
 import tempfile
+import logging
 from pathlib import Path
 
-from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi import (
+    FastAPI,
+    UploadFile,
+    File,
+    HTTPException,
+    Query
+)
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+
+
+# ==========================================
+# LOGGING
+# ==========================================
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 
 # ==========================================
@@ -21,14 +36,27 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 UPLOAD_DIR = BASE_DIR / "data" / "uploads"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
-MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
+MAX_FILE_SIZE = 10 * 1024 * 1024
 
 ALLOWED_EXTENSIONS = {
-    ".pdf",
-    ".docx",
-    ".txt",
-    ".csv"
+    ".pdf", ".docx", ".txt", ".csv"
 }
+
+
+# ==========================================
+# SESSION VALIDATION
+# ==========================================
+
+def validate_session_id(session_id):
+    session_id = str(session_id).strip()
+
+    if not session_id or len(session_id) > 128:
+        raise HTTPException(
+            status_code=400,
+            detail="A valid session ID is required."
+        )
+
+    return session_id
 
 
 # ==========================================
@@ -59,6 +87,7 @@ app.add_middleware(
 
 class QueryRequest(BaseModel):
     query: str
+    session_id: str = "default"
 
 
 # ==========================================
@@ -78,9 +107,7 @@ def home():
 
 @app.get("/health")
 def health():
-    return {
-        "status": "OK"
-    }
+    return {"status": "OK"}
 
 
 # ==========================================
@@ -89,7 +116,6 @@ def health():
 
 @app.post("/upload")
 async def upload_file(file: UploadFile = File(...)):
-
     original_name = Path(file.filename or "").name
     extension = Path(original_name).suffix.lower()
 
@@ -103,9 +129,6 @@ async def upload_file(file: UploadFile = File(...)):
     file_size = 0
 
     try:
-        # Save in small pieces instead of loading the
-        # complete uploaded file into memory.
-
         with tempfile.NamedTemporaryFile(
             mode="wb",
             suffix=extension,
@@ -138,14 +161,13 @@ async def upload_file(file: UploadFile = File(...)):
                 detail="Uploaded file is empty."
             )
 
-        # Import document processing only when uploading.
+        # Lazy imports
         from app.document_processor import extract_text, clean_text
-        from app.chunking import chunk_text
+        from app.chunker import chunk_text
         from app.embeddings import create_embeddings
         from app.vector_store import add_documents
 
-        text = extract_text(str(temp_path))
-        text = clean_text(text)
+        text = clean_text(extract_text(str(temp_path)))
 
         if not text:
             raise HTTPException(
@@ -163,17 +185,20 @@ async def upload_file(file: UploadFile = File(...)):
 
         embeddings = create_embeddings(chunks)
 
+        if len(embeddings) != len(chunks):
+            raise ValueError("Embedding count does not match chunk count.")
+
         add_documents(
             chunks,
             embeddings,
             document_name=original_name,
-            file_type=extension.replace(".", "")
+            file_type=extension.lstrip(".")
         )
 
         return {
             "message": "File uploaded and indexed successfully",
             "filename": original_name,
-            "file_type": extension.replace(".", ""),
+            "file_type": extension.lstrip("."),
             "chunks": len(chunks)
         }
 
@@ -187,6 +212,7 @@ async def upload_file(file: UploadFile = File(...)):
         )
 
     except Exception:
+        logger.exception("Document processing failed")
         raise HTTPException(
             status_code=500,
             detail="Document processing failed. Please check the server logs."
@@ -205,8 +231,8 @@ async def upload_file(file: UploadFile = File(...)):
 
 @app.post("/query")
 def query(request: QueryRequest):
-
     user_query = request.query.strip()
+    session_id = validate_session_id(request.session_id)
 
     if not user_query:
         raise HTTPException(
@@ -215,12 +241,15 @@ def query(request: QueryRequest):
         )
 
     try:
-        # Load the query system only when required.
         from app.orchestrator import process_query
 
-        return process_query(user_query)
+        return process_query(
+            user_query,
+            session_id=session_id
+        )
 
     except Exception:
+        logger.exception("Query processing failed")
         raise HTTPException(
             status_code=500,
             detail="Query processing failed. Please check the server logs."
@@ -232,12 +261,15 @@ def query(request: QueryRequest):
 # ==========================================
 
 @app.get("/memory")
-def memory():
+def memory(
+    session_id: str = Query(default="default", min_length=1, max_length=128)
+):
+    session_id = validate_session_id(session_id)
 
     from app.conversation_memory_agent import get_memory
 
     return {
-        "conversation_memory": get_memory()
+        "conversation_memory": get_memory(session_id=session_id)
     }
 
 
@@ -245,12 +277,18 @@ def memory():
 # CLEAR CONVERSATION MEMORY
 # ==========================================
 
+@app.post("/memory/clear")
 @app.get("/memory/clear")
-def clear_memory_data():
+def clear_memory_data(
+    session_id: str = Query(default="default", min_length=1, max_length=128)
+):
+    session_id = validate_session_id(session_id)
 
     from app.conversation_memory_agent import clear_memory
+    from app.orchestrator import pending_queries
 
-    clear_memory()
+    clear_memory(session_id=session_id)
+    pending_queries.pop(session_id, None)
 
     return {
         "message": "Conversation memory cleared successfully"
@@ -263,11 +301,13 @@ def clear_memory_data():
 
 @app.post("/transcribe")
 async def transcribe(file: UploadFile = File(...)):
-
     temp_path = None
 
     try:
-        suffix = Path(file.filename or "audio.webm").suffix or ".webm"
+        suffix = Path(file.filename or "audio.webm").suffix.lower()
+
+        if not suffix:
+            suffix = ".webm"
 
         with tempfile.NamedTemporaryFile(
             mode="wb",
@@ -301,19 +341,17 @@ async def transcribe(file: UploadFile = File(...)):
                 detail="Audio file is empty."
             )
 
-        # Whisper is imported only when this endpoint is used.
         from app.speech_to_text import transcribe_audio
 
         text = transcribe_audio(str(temp_path))
 
-        return {
-            "text": text
-        }
+        return {"text": text}
 
     except HTTPException:
         raise
 
     except Exception:
+        logger.exception("Audio transcription failed")
         raise HTTPException(
             status_code=500,
             detail="Audio transcription failed. Please check server logs."
@@ -331,9 +369,7 @@ async def transcribe(file: UploadFile = File(...)):
 # ==========================================
 
 def get_analytics_module():
-
     from app import query_analytics
-
     return query_analytics
 
 
@@ -343,11 +379,8 @@ def get_analytics_module():
 
 @app.get("/analytics")
 def analytics():
-
-    module = get_analytics_module()
-
     return {
-        "analytics": module.get_analytics()
+        "analytics": get_analytics_module().get_analytics()
     }
 
 
@@ -357,7 +390,6 @@ def analytics():
 
 @app.get("/analytics/summary")
 def analytics_summary():
-
     return get_analytics_module().get_analytics_summary()
 
 
@@ -367,7 +399,6 @@ def analytics_summary():
 
 @app.get("/analytics/knowledge-gaps")
 def knowledge_gaps():
-
     return {
         "knowledge_gaps":
             get_analytics_module().detect_knowledge_gaps()
@@ -380,7 +411,6 @@ def knowledge_gaps():
 
 @app.get("/analytics/query-types")
 def query_type_statistics():
-
     return {
         "query_type_statistics":
             get_analytics_module().get_query_type_statistics()
@@ -393,7 +423,6 @@ def query_type_statistics():
 
 @app.get("/analytics/domains")
 def domain_statistics():
-
     return {
         "domain_statistics":
             get_analytics_module().get_domain_statistics()
@@ -406,7 +435,6 @@ def domain_statistics():
 
 @app.get("/analytics/common-queries")
 def common_queries():
-
     return {
         "common_queries":
             get_analytics_module().get_common_queries()
@@ -419,7 +447,6 @@ def common_queries():
 
 @app.get("/analytics/low-confidence")
 def low_confidence_queries():
-
     return {
         "low_confidence_queries":
             get_analytics_module().get_low_confidence_queries()
@@ -432,7 +459,6 @@ def low_confidence_queries():
 
 @app.get("/analytics/retrieval")
 def retrieval_statistics():
-
     return get_analytics_module().get_retrieval_statistics()
 
 
@@ -442,7 +468,6 @@ def retrieval_statistics():
 
 @app.get("/analytics/daily")
 def daily_statistics():
-
     return {
         "daily_statistics":
             get_analytics_module().get_daily_statistics()
@@ -455,5 +480,4 @@ def daily_statistics():
 
 @app.get("/analytics/report")
 def analytics_report():
-
     return get_analytics_module().get_analytics_report()
