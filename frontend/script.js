@@ -1,4 +1,20 @@
+
+/* =========================================================
+   AI KNOWLEDGE RETRIEVAL PLATFORM
+   M3.1 - CLARIFICATION AGENT
+   M3.4 - RESPONSE TRANSPARENCY
+   M4.1 - ANALYTICS & KNOWLEDGE GAP DETECTION
+   VOICE INPUT - WEB SPEECH API / WHISPER
+   TEXT TO SPEECH
+   ========================================================= */
+
+
+/* =========================================================
+   1. GLOBAL CONFIGURATION
+   ========================================================= */
+
 const API_URL = "https://rag-multi-agent-system.onrender.com";
+
 function getSessionId() {
     let sessionId = sessionStorage.getItem("rag_session_id");
 
@@ -11,6 +27,7 @@ function getSessionId() {
 }
 
 const SESSION_ID = getSessionId();
+
 let mediaRecorder = null;
 let audioChunks = [];
 let isListening = false;
@@ -25,43 +42,18 @@ let isSpeechPaused = false;
 
 let currentAnswerText = "";
 
-
-/* ==========================================
-   M3.1 CLARIFICATION STATE
-   ========================================== */
-
 let pendingOriginalQuery = "";
-
-
-/* ==========================================
-   M3.4 RESPONSE TRANSPARENCY STATE
-   ========================================== */
 
 let currentEvidence = [];
 let currentConfidence = null;
 let currentRetrievalConfidence = null;
 let currentQueryType = "";
 
-
-
-/* ==========================================
-   M4.1 ANALYTICS STATE
-   ========================================== */
-
 let analyticsRecords = [];
-
 let currentAnalyticsFilter = "all";
 
 let analyticsBaselineKeys = new Set();
-
 let analyticsSessionInitialized = false;
-
-
-
-
-/* ==========================================
-   M4.1 ANALYTICS INSIGHTS STATE
-   ========================================== */
 
 let analyticsSummaryData = {};
 let analyticsQueryTypesData = {};
@@ -72,152 +64,77 @@ let analyticsCommonQueriesData = {};
 let analyticsLowConfidenceData = [];
 
 
-/* ==========================================
-   FILE UPLOAD
-   ========================================== */
+/* =========================================================
+   2. SECURITY
+   ========================================================= */
+
+function escapeHTML(text) {
+    const div = document.createElement("div");
+    div.textContent = String(text ?? "");
+    return div.innerHTML;
+}
+
+
+/* =========================================================
+   3. FILE UPLOAD
+   ========================================================= */
 
 async function uploadFile() {
 
-    const fileInput =
-        document.getElementById("fileInput");
-
-    const uploadStatus =
-        document.getElementById("uploadStatus");
-
+    const fileInput = document.getElementById("fileInput");
+    const uploadStatus = document.getElementById("uploadStatus");
 
     if (!fileInput) {
-
-        console.error(
-            "fileInput element not found."
-        );
-
-        alert(
-            "File input was not found."
-        );
-
+        alert("File input was not found.");
         return;
     }
 
-
-    if (
-        !fileInput.files ||
-        fileInput.files.length === 0
-    ) {
-
-        alert(
-            "Please select a document first."
-        );
-
+    if (!fileInput.files || fileInput.files.length === 0) {
+        alert("Please select a document first.");
         return;
     }
 
-
-    const file =
-        fileInput.files[0];
-
-
-    console.log(
-        "Selected file:",
-        file.name
-    );
-
-    console.log(
-        "File type:",
-        file.type
-    );
-
-    console.log(
-        "File size:",
-        file.size
-    );
-
+    const file = fileInput.files[0];
 
     if (uploadStatus) {
-
-        uploadStatus.innerHTML =
-            "⏳ Uploading and indexing...";
+        uploadStatus.innerHTML = "⏳ Uploading and indexing...";
     }
 
-
-    const formData =
-        new FormData();
-
-    formData.append(
-        "file",
-        file
-    );
-
+    const formData = new FormData();
+    formData.append("file", file);
 
     try {
 
-        const response =
-            await fetch(
-                `${API_URL}/upload`,
-                {
-                    method: "POST",
-                    body: formData
-                }
-            );
-
-
-        console.log(
-            "Upload response status:",
-            response.status
-        );
-
+        const response = await fetch(`${API_URL}/upload`, {
+            method: "POST",
+            body: formData
+        });
 
         let data;
 
-
         try {
-
-            data =
-                await response.json();
-
-        } catch (jsonError) {
-
+            data = await response.json();
+        } catch {
             throw new Error(
                 `Backend returned an invalid response. HTTP ${response.status}`
             );
         }
 
-
-        console.log(
-            "Upload response:",
-            data
-        );
-
-
         if (!response.ok) {
 
-            let errorMessage =
+            let message =
                 data.detail ||
                 data.message ||
                 `Upload failed. HTTP ${response.status}`;
 
-
-            if (
-                Array.isArray(
-                    errorMessage
-                )
-            ) {
-
-                errorMessage =
-                    errorMessage
-                        .map(
-                            item =>
-                                item.msg ||
-                                JSON.stringify(item)
-                        )
-                        .join(", ");
+            if (Array.isArray(message)) {
+                message = message
+                    .map(item => item.msg || JSON.stringify(item))
+                    .join(", ");
             }
 
-
-            throw new Error(
-                errorMessage
-            );
+            throw new Error(message);
         }
-
 
         const chunkCount =
             data.chunks ??
@@ -225,170 +142,86 @@ async function uploadFile() {
             data.chunks_created ??
             0;
 
-
         if (uploadStatus) {
-
             uploadStatus.innerHTML = `
                 <strong>
-                    ✓ ${escapeHTML(
-                        data.filename ||
-                        file.name
-                    )}
+                    ✓ ${escapeHTML(data.filename || file.name)}
                     indexed successfully
                 </strong>
-
                 <br>
-
-                ${chunkCount}
-                knowledge chunks created.
+                ${escapeHTML(chunkCount)} knowledge chunks created.
             `;
         }
-
 
         fileInput.value = "";
 
-
     } catch (error) {
 
-        console.error(
-            "Upload error:",
-            error
-        );
-
+        console.error("Upload error:", error);
 
         if (uploadStatus) {
-
             uploadStatus.innerHTML = `
-                <strong>
-                    ❌ Upload failed
-                </strong>
-
+                <strong>❌ Upload failed</strong>
                 <br>
-
-                ${escapeHTML(
-                    error.message
-                )}
+                ${escapeHTML(error.message)}
             `;
-        }
-
-
-        if (
-            error instanceof TypeError &&
-            error.message.includes("fetch")
-        ) {
-
-            if (uploadStatus) {
-
-                uploadStatus.innerHTML = `
-                    <strong>
-                        ❌ Cannot connect to backend
-                    </strong>
-
-                    <br>
-
-                    Please make sure FastAPI is running on
-                    <strong>
-                        https://rag-multi-agent-system.onrender.com
-                    </strong>
-                `;
-            }
         }
     }
 }
 
 
-/* ==========================================
-   ASK AI QUESTION
+/* =========================================================
+   4. ASK AI QUESTION
    M3.1 + M3.4
-   ========================================== */
+   ========================================================= */
 
-async function askQuestion(
-    customQuery = null
-) {
+async function askQuestion(customQuery = null) {
 
-    const queryInput =
-        document.getElementById(
-            "queryInput"
-        );
+    const queryInput = document.getElementById("queryInput");
+    const result = document.getElementById("result");
 
-    const result =
-        document.getElementById(
-            "result"
-        );
-
-
-    if (
-        !queryInput ||
-        !result
-    ) {
-
-        console.error(
-            "queryInput or result element not found."
-        );
-
+    if (!queryInput || !result) {
+        console.error("Query elements not found.");
         return;
     }
 
-
-    const query =
-        customQuery !== null
-            ? customQuery.trim()
-            : queryInput.value.trim();
-
+    const query = customQuery !== null
+        ? customQuery.trim()
+        : queryInput.value.trim();
 
     if (!query) {
-
-        result.innerHTML =
-            "⚠ Please enter a question.";
-
+        result.innerHTML = "⚠ Please enter a question.";
         return;
     }
-
 
     stopSpeech();
 
-
-    result.innerHTML =
-        "⏳ Processing your question...";
-
+    result.innerHTML = "⏳ Processing your question...";
 
     try {
 
-        const response =
-            await fetch(
-                `${API_URL}/query`,
-                {
-                    method: "POST",
+        const response = await fetch(`${API_URL}/query`, {
+            method: "POST",
 
-                    headers: {
-                        "Content-Type":
-                            "application/json"
-                    },
+            headers: {
+                "Content-Type": "application/json"
+            },
 
-                    body: JSON.stringify({
-                        query: query,
-                        session_id: SESSION_ID
-})
-                    })
-                }
-            );
-
+            body: JSON.stringify({
+                query: query,
+                session_id: SESSION_ID
+            })
+        });
 
         let data;
 
-
         try {
-
-            data =
-                await response.json();
-
-        } catch (jsonError) {
-
+            data = await response.json();
+        } catch {
             throw new Error(
                 `Backend returned an invalid response. HTTP ${response.status}`
             );
         }
-
 
         if (!response.ok) {
 
@@ -397,169 +230,106 @@ async function askQuestion(
                 data.message ||
                 "Query failed";
 
-
-            if (
-                Array.isArray(
-                    errorMessage
-                )
-            ) {
-
-                errorMessage =
-                    errorMessage
-                        .map(
-                            item =>
-                                item.msg ||
-                                JSON.stringify(item)
-                        )
-                        .join(", ");
+            if (Array.isArray(errorMessage)) {
+                errorMessage = errorMessage
+                    .map(item => item.msg || JSON.stringify(item))
+                    .join(", ");
             }
 
-
-            throw new Error(
-                errorMessage
-            );
+            throw new Error(errorMessage);
         }
 
 
-        /* ======================================
+        /* -----------------------------------------
            M3.1 CLARIFICATION AGENT
-           ====================================== */
+           ----------------------------------------- */
 
-        if (
-            data.needs_clarification
-        ) {
+        if (data.needs_clarification) {
 
-            pendingOriginalQuery =
-                query;
-
+            pendingOriginalQuery = query;
 
             currentAnswerText =
                 data.clarification_question ||
                 "Could you please provide more details?";
 
+            const panel =
+                document.getElementById("clarificationPanel");
 
-            const clarificationPanel =
-                document.getElementById(
-                    "clarificationPanel"
-                );
+            const question =
+                document.getElementById("clarificationQuestion");
 
+            const input =
+                document.getElementById("clarificationInput");
 
-            const clarificationQuestion =
-                document.getElementById(
-                    "clarificationQuestion"
-                );
-
-
-            const clarificationInput =
-                document.getElementById(
-                    "clarificationInput"
-                );
-
-
-            if (clarificationPanel) {
-
-                clarificationPanel.style.display =
-                    "block";
+            if (panel) {
+                panel.style.display = "block";
             }
 
-
-            if (clarificationQuestion) {
-
-                clarificationQuestion.textContent =
-                    data.clarification_question ||
-                    "Could you please provide more details?";
+            if (question) {
+                question.textContent =
+                    currentAnswerText;
             }
 
-
-            if (clarificationInput) {
-
-                clarificationInput.value = "";
-
-                clarificationInput.focus();
+            if (input) {
+                input.value = "";
+                input.focus();
             }
-
 
             result.innerHTML = `
                 <div>
-
-                    <strong>
-                        Clarification Needed
-                    </strong>
-
+                    <strong>Clarification Needed</strong>
                     <p class="ai-answer">
-                        ${escapeHTML(
-                            data.clarification_question ||
-                            "Could you please provide more details?"
-                        )}
+                        ${escapeHTML(currentAnswerText)}
                     </p>
-
                 </div>
             `;
 
-
             hideTransparency();
-
 
             loadVoices();
 
-
-            if (
-                data.clarification_question
-            ) {
-
-                speakText(
-                    data.clarification_question
-                );
-            }
-
+            speakText(currentAnswerText);
 
             await waitForAnalyticsSave();
-
             await loadAnalytics();
-
 
             return;
         }
 
 
-        /* ======================================
-           M3.4 GET RESPONSE TRANSPARENCY DATA
-           ====================================== */
+        /* -----------------------------------------
+           M3.4 RESPONSE TRANSPARENCY DATA
+           ----------------------------------------- */
 
-        currentEvidence =
-            normalizeEvidence(
-                data.evidence ||
-                data.sources ||
-                data.retrieved_context ||
-                data.retrieved_information ||
-                []
-            );
+        currentEvidence = normalizeEvidence(
+            data.evidence ||
+            data.sources ||
+            data.retrieved_context ||
+            data.retrieved_information ||
+            []
+        );
 
         currentConfidence =
-             data.confidence ??
-             data.intent_confidence ??
-             data.answer_confidence ??
-             null;
-
+            data.confidence ??
+            data.intent_confidence ??
+            data.answer_confidence ??
+            null;
 
         currentRetrievalConfidence =
-             data.retrieval_confidence ??
-             data.retrievalConfidence ??
-             null;
-
+            data.retrieval_confidence ??
+            data.retrievalConfidence ??
+            null;
 
         currentQueryType =
-             data.query_type ||
-             data.intent ||
-             data.query_classification ||
-             "N/A";
-        
-        
-        
+            data.query_type ||
+            data.intent ||
+            data.query_classification ||
+            "N/A";
 
-        /* ======================================
+
+        /* -----------------------------------------
            NORMAL AI ANSWER
-           ====================================== */
+           ----------------------------------------- */
 
         let answer =
             data.answer ||
@@ -568,57 +338,28 @@ async function askQuestion(
             data.message ||
             "";
 
-
         if (
             !currentEvidence.length &&
             (
                 !answer ||
-                /information not found/i.test(
-                    answer
-                ) ||
-                /not found in the knowledge base/i.test(
-                    answer
-                )
+                /information not found/i.test(answer) ||
+                /not found in the knowledge base/i.test(answer)
             )
         ) {
-
             answer =
                 "I couldn't find sufficient information " +
                 "in the uploaded knowledge base to answer this question.";
         }
 
-
-        currentAnswerText =
-            answer;
-
+        currentAnswerText = answer;
 
         const formattedAnswer =
-            escapeHTML(
-                answer
-            ).replace(
-                /\n/g,
-                "<br>"
-            );
-
-
-        const confidenceText =
-            formatConfidence(
-                currentConfidence
-        );
-
-
-        const retrievalConfidenceText =
-            formatConfidence(
-                currentRetrievalConfidence
-     );
-
+            escapeHTML(answer).replace(/\n/g, "<br>");
 
         result.innerHTML = `
             <div>
 
-                <strong>
-                    AI Answer
-                </strong>
+                <strong>AI Answer</strong>
 
                 <p class="ai-answer">
                     ${formattedAnswer}
@@ -627,519 +368,334 @@ async function askQuestion(
                 <hr>
 
                 <small>
+                    Query Type:
+                    ${escapeHTML(currentQueryType)}
 
-                     Query Type:
-                     ${escapeHTML(
-                         currentQueryType
-                  )}
+                    <br>
 
-                 <br>
+                    Intent Confidence:
+                    ${formatConfidence(currentConfidence)}
 
-                 Intent Confidence:
-                 ${confidenceText}
+                    <br>
 
-                 <br>
-
-                 Retrieval Confidence:
-                 ${retrievalConfidenceText}
-
-            </small>
+                    Retrieval Confidence:
+                    ${formatConfidence(currentRetrievalConfidence)}
+                </small>
 
             </div>
         `;
 
 
-        /* ======================================
-           M3.4 SHOW TRANSPARENCY
-           ====================================== */
+        /* -----------------------------------------
+           SHOW TRANSPARENCY
+           ----------------------------------------- */
 
         renderTransparency();
 
 
-        /* ======================================
+        /* -----------------------------------------
            TEXT TO SPEECH
-           ====================================== */
+           ----------------------------------------- */
 
         loadVoices();
 
-
         if (answer) {
-
-            speakText(
-                answer
-            );
+            speakText(answer);
         }
 
 
-        /* ======================================
-           M4.1 UPDATE ANALYTICS
-           ====================================== */
+        /* -----------------------------------------
+           UPDATE ANALYTICS
+           ----------------------------------------- */
 
         await waitForAnalyticsSave();
-
         await loadAnalytics();
-
 
     } catch (error) {
 
-        console.error(
-            "Query error:",
-            error
-        );
+        console.error("Query error:", error);
 
-
-        result.innerHTML =
-            `❌ Unable to get an answer.<br>
-             ${escapeHTML(
-                 error.message
-             )}`;
-
+        result.innerHTML = `
+            ❌ Unable to get an answer.<br>
+            ${escapeHTML(error.message)}
+        `;
 
         hideTransparency();
 
-
         await waitForAnalyticsSave();
-
         await loadAnalytics();
     }
 }
 
 
-/* ==========================================
-   M4.1 WAIT FOR ANALYTICS SAVE
-   ========================================== */
+/* =========================================================
+   5. WAIT FOR ANALYTICS SAVE
+   ========================================================= */
 
 function waitForAnalyticsSave() {
-
-    return new Promise(
-        function(resolve) {
-
-            setTimeout(
-                resolve,
-                500
-            );
-        }
-    );
+    return new Promise(resolve => {
+        setTimeout(resolve, 500);
+    });
 }
 
 
-/* ==========================================
-   M3.1 CLARIFICATION SUBMIT
-   ========================================== */
+/* =========================================================
+   6. M3.1 CLARIFICATION SUBMIT
+   ========================================================= */
 
 async function submitClarification() {
 
-    const clarificationInput =
-        document.getElementById(
-            "clarificationInput"
-        );
+    const input =
+        document.getElementById("clarificationInput");
 
-
-    const clarificationPanel =
-        document.getElementById(
-            "clarificationPanel"
-        );
-
+    const panel =
+        document.getElementById("clarificationPanel");
 
     const result =
-        document.getElementById(
-            "result"
-        );
-
+        document.getElementById("result");
 
     const clarification =
-        clarificationInput
-            ? clarificationInput.value.trim()
-            : "";
-
+        input ? input.value.trim() : "";
 
     if (!clarification) {
-
-        alert(
-            "Please provide clarification."
-        );
-
+        alert("Please provide clarification.");
         return;
     }
-
 
     if (!pendingOriginalQuery) {
-
         alert(
-            "Original question was not found. Please ask the question again."
+            "Original question was not found. Please ask again."
         );
-
         return;
     }
-
 
     const refinedQuery =
         `Original question: ${pendingOriginalQuery}
 Clarification: ${clarification}`;
 
-
-    if (clarificationPanel) {
-
-        clarificationPanel.style.display =
-            "none";
+    if (panel) {
+        panel.style.display = "none";
     }
 
-
     if (result) {
-
         result.innerHTML = `
             <div>
-
-                <strong>
-                    Clarification Received
-                </strong>
-
+                <strong>Clarification Received</strong>
                 <p class="ai-answer">
-                    ${escapeHTML(
-                        clarification
-                    )}
+                    ${escapeHTML(clarification)}
                 </p>
-
-                <p>
-                    ⏳ Refining your question...
-                </p>
-
+                <p>⏳ Refining your question...</p>
             </div>
         `;
     }
 
-
-    await askQuestion(
-        refinedQuery
-    );
-
+    await askQuestion(refinedQuery);
 
     if (
-        !document.getElementById(
-            "clarificationPanel"
-        ) ||
-        document.getElementById(
-            "clarificationPanel"
-        ).style.display !== "block"
+        !panel ||
+        panel.style.display !== "block"
     ) {
-
-        pendingOriginalQuery =
-            "";
+        pendingOriginalQuery = "";
     }
 }
 
 
-/* ==========================================
-   M3.4 NORMALIZE EVIDENCE
-   ========================================== */
+/* =========================================================
+   7. M3.4 NORMALIZE EVIDENCE
+   ========================================================= */
 
-function normalizeEvidence(
-    evidence
-) {
+function normalizeEvidence(evidence) {
 
     if (!Array.isArray(evidence)) {
-
         return [];
     }
 
+    return evidence.map(item => {
 
-    return evidence.map(
-        function(item) {
-
-            if (
-                !item ||
-                typeof item !== "object"
-            ) {
-
-                return {
-
-                    document:
-                        "Unknown source",
-
-                    chunk:
-                        "N/A",
-
-                    score:
-                        null,
-
-                    page:
-                        "N/A",
-
-                    section:
-                        "N/A",
-
-                    citation:
-                        "N/A",
-
-                    content:
-                        String(
-                            item || ""
-                        )
-                };
-            }
-
-
+        if (!item || typeof item !== "object") {
             return {
-
-                document:
-                    item.document_name ||
-                    item.source ||
-                    item.filename ||
-                    item.document ||
-                    "Unknown source",
-
-                chunk:
-                    item.chunk_id ||
-                    item.id ||
-                    item.chunk ||
-                    "N/A",
-
-                score:
-                    item.score ??
-                    item.relevance_score ??
-                    item.similarity ??
-                    item.distance ??
-                    null,
-
-                page:
-                    item.page ??
-                    item.page_number ??
-                    item.page_no ??
-                    "N/A",
-
-                section:
-                    item.section ||
-                    item.section_name ||
-                    "N/A",
-
-                citation:
-                    item.citation ||
-                    item.citation_reference ||
-                    item.reference ||
-                    "N/A",
-
-                content:
-                    item.content ||
-                    item.text ||
-                    item.chunk_text ||
-                    item.retrieved_information ||
-                    ""
+                document: "Unknown source",
+                chunk: "N/A",
+                score: null,
+                page: "N/A",
+                section: "N/A",
+                citation: "N/A",
+                content: String(item || "")
             };
         }
-    );
+
+        return {
+
+            document:
+                item.document_name ||
+                item.source ||
+                item.filename ||
+                item.document ||
+                "Unknown source",
+
+            chunk:
+                item.chunk_id ||
+                item.id ||
+                item.chunk ||
+                "N/A",
+
+            score:
+                item.score ??
+                item.relevance_score ??
+                item.similarity ??
+                item.distance ??
+                null,
+
+            page:
+                item.page ??
+                item.page_number ??
+                item.page_no ??
+                "N/A",
+
+            section:
+                item.section ||
+                item.section_name ||
+                "N/A",
+
+            citation:
+                item.citation ||
+                item.citation_reference ||
+                item.reference ||
+                "N/A",
+
+            content:
+                item.content ||
+                item.text ||
+                item.chunk_text ||
+                item.retrieved_information ||
+                ""
+        };
+    });
 }
 
 
-/* ==========================================
-   M3.4 FORMAT CONFIDENCE
-   ========================================== */
+/* =========================================================
+   8. FORMAT CONFIDENCE
+   ========================================================= */
 
-function formatConfidence(
-    value
-) {
+function formatConfidence(value) {
 
     if (
         value === null ||
         value === undefined ||
         value === ""
     ) {
-
         return "N/A";
     }
 
+    let number = Number(value);
 
-    let number =
-        Number(value);
-
-
-    if (
-        Number.isNaN(
-            number
-        )
-    ) {
-
-        return escapeHTML(
-            value
-        );
+    if (Number.isNaN(number)) {
+        return escapeHTML(value);
     }
-
 
     if (number > 1) {
-
-        number =
-            number / 100;
+        number = number / 100;
     }
 
-
-    return number.toFixed(
-        2
-    );
+    return number.toFixed(2);
 }
 
 
-/* ==========================================
-   M3.4 CONFIDENCE LEVEL
-   ========================================== */
+/* =========================================================
+   9. CONFIDENCE LEVEL
+   ========================================================= */
 
-function getConfidenceLevel(
-    value
-) {
+function getConfidenceLevel(value) {
 
     if (
         value === null ||
         value === undefined ||
         value === ""
     ) {
-        
-
         return "Unknown confidence";
     }
 
+    let number = Number(value);
 
-    let number =
-        Number(value);
-
-
-    if (
-        Number.isNaN(
-            number
-        )
-    ) {
-
+    if (Number.isNaN(number)) {
         return "Unknown confidence";
     }
-
 
     if (number > 1) {
-
-        number =
-            number / 100;
+        number = number / 100;
     }
 
-
     if (number >= 0.80) {
-
         return "High confidence";
     }
 
-
     if (number >= 0.50) {
-
         return "Medium confidence";
     }
-
 
     return "Low confidence";
 }
 
 
-/* ==========================================
-   M3.4 EVIDENCE RELEVANCE
-   ========================================== */
+/* =========================================================
+   10. EVIDENCE RELEVANCE
+   ========================================================= */
 
-function getEvidenceRelevance(
-    evidence
-) {
+function getEvidenceRelevance(evidence) {
 
-    const distances =
-        evidence
-            .map(
-                function(item) {
-
-                    return Number(
-                        item.score
-                    );
-                }
-            )
-            .filter(
-                function(distance) {
-
-                    return !Number.isNaN(
-                        distance
-                    );
-                }
-            );
-
+    const distances = evidence
+        .map(item => Number(item.score))
+        .filter(distance => !Number.isNaN(distance));
 
     if (!distances.length) {
-
         return "Evidence retrieved";
     }
 
-
-    const bestDistance =
-        Math.min(
-            ...distances
-        );
-
-
-    /*
-     * Chroma distance:
-     * Lower = better relevance.
-     */
+    const bestDistance = Math.min(...distances);
 
     if (bestDistance <= 0.50) {
-
         return "High evidence relevance";
     }
 
-
     if (bestDistance <= 0.75) {
-
         return "Medium evidence relevance";
     }
-
 
     return "Low evidence relevance";
 }
 
 
-/* ==========================================
-   M3.4 RENDER TRANSPARENCY
-   ========================================== */
+/* =========================================================
+   11. M3.4 RENDER TRANSPARENCY
+   ========================================================= */
 
 function renderTransparency() {
 
     const panel =
-        document.getElementById(
-            "transparencyPanel"
-        );
-
+        document.getElementById("transparencyPanel");
 
     const content =
-        document.getElementById(
-            "transparencyContent"
-        );
+        document.getElementById("transparencyContent");
 
-
-    if (
-        !panel ||
-        !content
-    ) {
-
+    if (!panel || !content) {
         return;
     }
 
-
-    panel.style.display =
-        "block";
+    panel.style.display = "block";
 
 
-    /* ======================================
+    /* -----------------------------------------
        NO EVIDENCE
-       ====================================== */
+       ----------------------------------------- */
 
-    if (
-        !currentEvidence.length
-    ) {
+    if (!currentEvidence.length) {
 
         content.innerHTML = `
 
             <div class="no-evidence">
 
-                <strong>
-                    No supporting evidence found
-                </strong>
+                <strong>No supporting evidence found</strong>
 
                 <p>
                     I couldn't find sufficient information
@@ -1149,30 +705,23 @@ function renderTransparency() {
 
             </div>
 
-
             <div class="evidence-meta">
 
                 <div>
                     <b>Query Type:</b>
-                    ${escapeHTML(
-                        currentQueryType
-                    )}
+                    ${escapeHTML(currentQueryType)}
                 </div>
 
                 <div>
                     <b>Intent Confidence:</b>
-                    ${formatConfidence(
-                        currentConfidence
-                    )}
-                </div>
-                <div>
-                <b>Retrieval Confidence:</b>
-                ${formatConfidence(
-                    currentRetrievalConfidence
-                )}
+                    ${formatConfidence(currentConfidence)}
                 </div>
 
-                
+                <div>
+                    <b>Retrieval Confidence:</b>
+                    ${formatConfidence(currentRetrievalConfidence)}
+                </div>
+
                 <div>
                     <b>Evidence Relevance:</b>
                     No evidence
@@ -1181,15 +730,13 @@ function renderTransparency() {
             </div>
         `;
 
-
         return;
     }
 
 
-
-    /* ======================================
+    /* -----------------------------------------
        EVIDENCE AVAILABLE
-       ====================================== */
+       ----------------------------------------- */
 
     let html = `
 
@@ -1201,40 +748,31 @@ function renderTransparency() {
                 context for the generated answer.
             </p>
 
-
             <div class="evidence-meta">
 
                 <div>
                     <b>Query Type:</b>
-                    ${escapeHTML(
-                        currentQueryType
-                    )}
+                    ${escapeHTML(currentQueryType)}
                 </div>
 
                 <div>
                     <b>Intent Confidence:</b>
-                    ${formatConfidence(
-                        currentConfidence
-                    )}
+                    ${formatConfidence(currentConfidence)}
                 </div>
 
                 <div>
-                <b>Intent Confidence:</b>
-                ${formatConfidence(
-                    currentConfidence
-                )}
+                    <b>Retrieval Confidence:</b>
+                    ${formatConfidence(currentRetrievalConfidence)}
                 </div>
+
                 <div>
-                <b>Retrieval Confidence:</b>
-                ${formatConfidence(
-                    currentRetrievalConfidence
-                )}
+                    <b>Confidence Level:</b>
+                    ${getConfidenceLevel(currentRetrievalConfidence)}
                 </div>
+
                 <div>
-                <b>Confidence Level:</b>
-                ${getConfidenceLevel(
-                    currentRetrievalConfidence
-                )}
+                    <b>Evidence Relevance:</b>
+                    ${getEvidenceRelevance(currentEvidence)}
                 </div>
 
             </div>
@@ -1243,333 +781,177 @@ function renderTransparency() {
     `;
 
 
-    /* ======================================
-       EACH RETRIEVED CHUNK
-       ====================================== */
+    /* -----------------------------------------
+       RETRIEVED CHUNKS
+       ----------------------------------------- */
 
-    currentEvidence.forEach(
-        function(item, index) {
+    currentEvidence.forEach((item, index) => {
 
-            let score =
-                "N/A";
+        let score = "N/A";
 
+        if (
+            item.score !== null &&
+            item.score !== undefined &&
+            item.score !== ""
+        ) {
 
-            if (
-                item.score !== null &&
-                item.score !== undefined &&
-                item.score !== ""
-            ) {
+            const numericScore = Number(item.score);
 
-                const numericScore =
-                    Number(
-                        item.score
-                    );
+            score = Number.isNaN(numericScore)
+                ? String(item.score)
+                : numericScore.toFixed(3);
+        }
 
+        html += `
 
-                if (
-                    !Number.isNaN(
-                        numericScore
-                    )
-                ) {
+            <details
+                class="evidence-item"
+                ${index === 0 ? "open" : ""}
+            >
 
-                    score =
-                        numericScore.toFixed(
-                            3
-                        );
+                <summary>
 
-                } else {
+                    Source Evidence ${index + 1}
+                    —
+                    ${escapeHTML(item.document)}
 
-                    score =
-                        String(
-                            item.score
-                        );
-                }
-            }
+                </summary>
 
+                <div class="evidence-content">
 
-            html += `
+                    <div class="evidence-meta">
 
-                <details
-                    class="evidence-item"
-                    ${
-                        index === 0
-                            ? "open"
-                            : ""
-                    }
-                >
-
-                    <summary>
-
-                        Source Evidence
-                        ${index + 1}
-
-                        —
-
-                        ${escapeHTML(
-                            item.document
-                        )}
-
-                    </summary>
-
-
-                    <div class="evidence-content">
-
-
-                        <div class="evidence-meta">
-
-                            <div>
-                                <b>
-                                    Source Document:
-                                </b>
-
-                                ${escapeHTML(
-                                    item.document
-                                )}
-                            </div>
-
-
-                            <div>
-                                <b>
-                                    Chunk ID:
-                                </b>
-
-                                ${escapeHTML(
-                                    item.chunk
-                                )}
-                            </div>
-
-
-                            <div>
-                                <b>
-                                    Relevance Score:
-                                </b>
-
-                                ${escapeHTML(
-                                    score
-                                )}
-                            </div>
-
-
-                            <div>
-                                <b>
-                                    Page:
-                                </b>
-
-                                ${escapeHTML(
-                                    item.page
-                                )}
-                            </div>
-
-
-                            <div>
-                                <b>
-                                    Section:
-                                </b>
-
-                                ${escapeHTML(
-                                    item.section
-                                )}
-                            </div>
-
-
-                            <div>
-                                <b>
-                                    Citation:
-                                </b>
-
-                                ${escapeHTML(
-                                    item.citation
-                                )}
-                            </div>
-
+                        <div>
+                            <b>Source Document:</b>
+                            ${escapeHTML(item.document)}
                         </div>
 
-
-                        <div class="retrieved-information">
-
-                            <strong>
-                                Retrieved Information
-                            </strong>
-
-                            <p>
-                                ${
-                                    escapeHTML(
-                                        item.content ||
-                                        "No content available."
-                                    )
-                                    .replace(
-                                        /\n/g,
-                                        "<br>"
-                                    )
-                                }
-                            </p>
-
+                        <div>
+                            <b>Chunk ID:</b>
+                            ${escapeHTML(item.chunk)}
                         </div>
 
+                        <div>
+                            <b>Relevance Score:</b>
+                            ${escapeHTML(score)}
+                        </div>
+
+                        <div>
+                            <b>Page:</b>
+                            ${escapeHTML(item.page)}
+                        </div>
+
+                        <div>
+                            <b>Section:</b>
+                            ${escapeHTML(item.section)}
+                        </div>
+
+                        <div>
+                            <b>Citation:</b>
+                            ${escapeHTML(item.citation)}
+                        </div>
 
                     </div>
 
-                </details>
+                    <div class="retrieved-information">
 
-            `;
-        }
-    );
+                        <strong>Retrieved Information</strong>
 
+                        <p>
+                            ${escapeHTML(
+                                item.content || "No content available."
+                            ).replace(/\n/g, "<br>")}
+                        </p>
 
-    content.innerHTML =
-        html;
+                    </div>
+
+                </div>
+
+            </details>
+        `;
+    });
+
+    content.innerHTML = html;
 }
 
 
-/* ==========================================
-   M3.4 HIDE TRANSPARENCY
-   ========================================== */
+/* =========================================================
+   12. HIDE TRANSPARENCY
+   ========================================================= */
 
 function hideTransparency() {
 
     const panel =
-        document.getElementById(
-            "transparencyPanel"
-        );
-
+        document.getElementById("transparencyPanel");
 
     const content =
-        document.getElementById(
-            "transparencyContent"
-        );
-
+        document.getElementById("transparencyContent");
 
     if (panel) {
-
-        panel.style.display =
-            "none";
+        panel.style.display = "none";
     }
 
-
     if (content) {
-
-        content.innerHTML =
-            "";
+        content.innerHTML = "";
     }
 }
 
 
 /* =========================================================
-   M4.1 ANALYTICS
+   13. M4.1 ANALYTICS RECORD KEY
    ========================================================= */
 
-/*
- * Create a unique key for each backend analytics record.
- *
- * Used only by frontend to identify old records.
- */
+function createAnalyticsRecordKey(record) {
 
-function createAnalyticsRecordKey(
-    record
-) {
-
-    if (
-        !record ||
-        typeof record !== "object"
-    ) {
-
+    if (!record || typeof record !== "object") {
         return "";
     }
 
-
     return JSON.stringify({
 
-        timestamp:
-            record.timestamp ?? "",
-
-        query:
-            record.query ?? "",
-
-        query_type:
-            record.query_type ?? "",
-
-        confidence:
-            record.confidence ?? "",
-
-        answered:
-            record.answered ?? "",
-
-        needs_clarification:
-            record.needs_clarification ?? "",
-
-        knowledge_gap:
-            record.knowledge_gap ?? "",
-
-        retrieved_documents:
-            record.retrieved_documents ?? [],
-
-        relevance_distances:
-            record.relevance_distances ?? []
+        timestamp: record.timestamp ?? "",
+        query: record.query ?? "",
+        query_type: record.query_type ?? "",
+        confidence: record.confidence ?? "",
+        answered: record.answered ?? "",
+        needs_clarification: record.needs_clarification ?? "",
+        knowledge_gap: record.knowledge_gap ?? "",
+        retrieved_documents: record.retrieved_documents ?? [],
+        relevance_distances: record.relevance_distances ?? []
 
     });
 }
 
 
 /* =========================================================
-   M4.1 LOAD ANALYTICS
-   IMPORTANT:
-   ONLY ONE loadAnalytics() FUNCTION EXISTS.
+   14. M4.1 LOAD ANALYTICS
    ========================================================= */
 
 async function loadAnalytics() {
 
     const analyticsStatus =
-        document.getElementById(
-            "analyticsStatus"
-        );
-
+        document.getElementById("analyticsStatus");
 
     const totalQueries =
-        document.getElementById(
-            "totalQueries"
-        );
-
+        document.getElementById("totalQueries");
 
     const answeredQueries =
-        document.getElementById(
-            "answeredQueries"
-        );
-
+        document.getElementById("answeredQueries");
 
     const unansweredQueries =
-        document.getElementById(
-            "unansweredQueries"
-        );
-
+        document.getElementById("unansweredQueries");
 
     const clarificationQueries =
-        document.getElementById(
-            "clarificationQueries"
-        );
-
+        document.getElementById("clarificationQueries");
 
     const knowledgeGapCount =
-        document.getElementById(
-            "knowledgeGapCount"
-        );
-
+        document.getElementById("knowledgeGapCount");
 
     const analyticsTableBody =
-        document.getElementById(
-            "analyticsTableBody"
-        );
-
+        document.getElementById("analyticsTableBody");
 
     const knowledgeGapList =
-        document.getElementById(
-            "knowledgeGapList"
-        );
-
-
-    /*
-     * If analytics HTML does not exist,
-     * stop safely.
-     */
+        document.getElementById("knowledgeGapList");
 
     if (
         !analyticsStatus &&
@@ -1581,61 +963,30 @@ async function loadAnalytics() {
         !analyticsTableBody &&
         !knowledgeGapList
     ) {
-
         return;
     }
 
-
     try {
 
-        /* =====================================================
-           LOAD MAIN ANALYTICS
-           ===================================================== */
+        /* -----------------------------------------
+           MAIN ANALYTICS
+           ----------------------------------------- */
 
         const response =
-            await fetch(
-                `${API_URL}/analytics`
-            );
-
+            await fetch(`${API_URL}/analytics`);
 
         if (!response.ok) {
-
-            throw new Error(
-                "Analytics endpoint failed"
-            );
+            throw new Error("Analytics endpoint failed.");
         }
-
 
         const analyticsData =
             await response.json();
 
+        let allAnalyticsRecords = [];
 
-        let allAnalyticsRecords =
-            [];
+        if (Array.isArray(analyticsData)) {
 
-
-        /*
-         * Backend can return:
-         *
-         * [
-         *   {...}
-         * ]
-         *
-         * OR:
-         *
-         * {
-         *   analytics: [...]
-         * }
-         */
-
-        if (
-            Array.isArray(
-                analyticsData
-            )
-        ) {
-
-            allAnalyticsRecords =
-                analyticsData;
+            allAnalyticsRecords = analyticsData;
 
         } else {
 
@@ -1646,282 +997,136 @@ async function loadAnalytics() {
                 [];
         }
 
-
-        /* =====================================================
-           M4.1 INSIGHT DATA
-           ===================================================== */
-
-        try {
-
-            const [
-                summaryResponse,
-                queryTypesResponse,
-                domainsResponse,
-                retrievalResponse,
-                dailyResponse,
-                commonQueriesResponse,
-                lowConfidenceResponse
-            ] = await Promise.all([
-
-                fetch(
-                    `${API_URL}/analytics/summary`
-                ),
-
-                fetch(
-                    `${API_URL}/analytics/query-types`
-                ),
-
-                fetch(
-                    `${API_URL}/analytics/domains`
-                ),
-
-                fetch(
-                    `${API_URL}/analytics/retrieval`
-                ),
-
-                fetch(
-                    `${API_URL}/analytics/daily`
-                ),
-
-                fetch(
-                    `${API_URL}/analytics/common-queries`
-                ),
-
-                fetch(
-                    `${API_URL}/analytics/low-confidence`
-                )
-
-            ]);
-
-
-            /* -----------------------------------------
-               SUMMARY
-               ----------------------------------------- */
-
-            if (
-                summaryResponse.ok
-            ) {
-
-                analyticsSummaryData =
-                    await summaryResponse.json();
-            }
-
-
-            /* -----------------------------------------
-               QUERY TYPES
-               ----------------------------------------- */
-
-            if (
-                queryTypesResponse.ok
-            ) {
-
-                analyticsQueryTypesData =
-                    await queryTypesResponse.json();
-            }
-
-
-            /* -----------------------------------------
-               DOMAINS
-               ----------------------------------------- */
-
-            if (
-                domainsResponse.ok
-            ) {
-
-                analyticsDomainsData =
-                    await domainsResponse.json();
-            }
-
-
-            /* -----------------------------------------
-               RETRIEVAL
-               ----------------------------------------- */
-
-            if (
-                retrievalResponse.ok
-            ) {
-
-                analyticsRetrievalData =
-                    await retrievalResponse.json();
-            }
-
-
-            /* -----------------------------------------
-               DAILY
-               ----------------------------------------- */
-
-            if (
-                dailyResponse.ok
-            ) {
-
-                analyticsDailyData =
-                    await dailyResponse.json();
-            }
-
-
-            /* -----------------------------------------
-               COMMON QUERIES
-               ----------------------------------------- */
-
-            if (
-                commonQueriesResponse.ok
-            ) {
-
-                analyticsCommonQueriesData =
-                    await commonQueriesResponse.json();
-            }
-
-
-            /* -----------------------------------------
-               LOW CONFIDENCE
-               ----------------------------------------- */
-
-            if (
-                lowConfidenceResponse.ok
-            ) {
-
-                const lowConfidenceResult =
-                    await lowConfidenceResponse.json();
-
-
-                analyticsLowConfidenceData =
-                    Array.isArray(
-                        lowConfidenceResult
-                    )
-                        ? lowConfidenceResult
-                        : (
-                            lowConfidenceResult
-                                .low_confidence_queries ||
-                            []
-                        );
-            }
-
-
-        } catch (insightError) {
-
-            console.warn(
-                "M4.1 insight data could not be loaded:",
-                insightError
-            );
+        if (!Array.isArray(allAnalyticsRecords)) {
+            allAnalyticsRecords = [];
         }
 
 
-        /* =====================================================
-           FIRST LOAD AFTER F5
-           ===================================================== */
+        /* -----------------------------------------
+           INSIGHT ENDPOINTS
+           ----------------------------------------- */
 
-        if (
-            !analyticsSessionInitialized
-        ) {
+        const endpoints = [
+            "summary",
+            "query-types",
+            "domains",
+            "retrieval",
+            "daily",
+            "common-queries",
+            "low-confidence"
+        ];
 
-            /*
-             * Existing backend records become
-             * baseline/old records.
-             */
+        const results = await Promise.all(
+            endpoints.map(async endpoint => {
 
-            analyticsBaselineKeys =
-                new Set(
-                    allAnalyticsRecords.map(
-                        createAnalyticsRecordKey
-                    )
+                try {
+
+                    const res = await fetch(
+                        `${API_URL}/analytics/${endpoint}`
+                    );
+
+                    if (!res.ok) {
+                        return {};
+                    }
+
+                    return await res.json();
+
+                } catch (error) {
+
+                    console.warn(
+                        `Analytics ${endpoint} failed:`,
+                        error
+                    );
+
+                    return {};
+                }
+            })
+        );
+
+        analyticsSummaryData = results[0] || {};
+        analyticsQueryTypesData = results[1] || {};
+        analyticsDomainsData = results[2] || {};
+        analyticsRetrievalData = results[3] || {};
+        analyticsDailyData = results[4] || {};
+        analyticsCommonQueriesData = results[5] || {};
+
+        const lowConfidenceResult = results[6] || {};
+
+        analyticsLowConfidenceData =
+            Array.isArray(lowConfidenceResult)
+                ? lowConfidenceResult
+                : (
+                    lowConfidenceResult.low_confidence_queries ||
+                    []
                 );
 
 
-            /*
-             * Start dashboard at zero.
-             */
+        /* -----------------------------------------
+           FIRST LOAD
+           ----------------------------------------- */
 
-            analyticsRecords =
-                [];
+        if (!analyticsSessionInitialized) {
 
+            analyticsBaselineKeys = new Set(
+                allAnalyticsRecords.map(
+                    createAnalyticsRecordKey
+                )
+            );
 
-            analyticsSessionInitialized =
-                true;
+            analyticsRecords = [];
 
+            analyticsSessionInitialized = true;
 
             updateAnalyticsDisplay();
 
-
             if (analyticsStatus) {
-
                 analyticsStatus.innerText =
                     "✓ Analytics session started — 0 queries.";
             }
 
-
         } else {
 
-            /* =================================================
-               SUBSEQUENT LOADS
-               ================================================= */
+            analyticsRecords = allAnalyticsRecords.filter(
+                record => {
 
-            analyticsRecords =
-                allAnalyticsRecords.filter(
-                    function(record) {
+                    const key =
+                        createAnalyticsRecordKey(record);
 
-                        const key =
-                            createAnalyticsRecordKey(
-                                record
-                            );
-
-
-                        if (!key) {
-
-                            return false;
-                        }
-
-
-                        return !analyticsBaselineKeys.has(
-                            key
-                        );
-                    }
-                );
-
+                    return (
+                        key &&
+                        !analyticsBaselineKeys.has(key)
+                    );
+                }
+            );
 
             updateAnalyticsDisplay();
 
-
             if (analyticsStatus) {
-
                 analyticsStatus.innerText =
                     `✓ Analytics updated — ${analyticsRecords.length} current-session query records loaded.`;
             }
         }
 
-
-        /* =====================================================
-           M4.1 INSIGHT UI
-           ===================================================== */
-
         renderAnalyticsInsights();
-
 
     } catch (error) {
 
-        console.error(
-            "Analytics error:",
-            error
-        );
-
-
-        analyticsRecords =
-            [];
-
-
-        updateAnalyticsDisplay();
-
+        console.error("Analytics error:", error);
 
         if (analyticsStatus) {
-
             analyticsStatus.innerText =
-                "❌ Unable to load analytics. Make sure FastAPI is running.";
+                "❌ Unable to load analytics. Check backend connection.";
         }
+
+        analyticsRecords = [];
+
+        updateAnalyticsDisplay();
     }
 }
 
 
 /* =========================================================
-   M4.1 ANALYTICS INSIGHTS RENDER
+   15. M4.1 ANALYTICS INSIGHTS
    ========================================================= */
 
 function renderAnalyticsInsights() {
@@ -1931,59 +1136,33 @@ function renderAnalyticsInsights() {
        ----------------------------------------- */
 
     const answerRate =
-        document.getElementById(
-            "answerRate"
-        );
-
+        document.getElementById("answerRate");
 
     const averageConfidence =
-        document.getElementById(
-            "averageConfidence"
-        );
-
+        document.getElementById("averageConfidence");
 
     const averageResponseTime =
-        document.getElementById(
-            "averageResponseTime"
-        );
-
+        document.getElementById("averageResponseTime");
 
     const lowConfidenceCount =
-        document.getElementById(
-            "lowConfidenceCount"
-        );
-
+        document.getElementById("lowConfidenceCount");
 
     if (answerRate) {
-
         answerRate.innerText =
-            `${
-                analyticsSummaryData.answer_rate ??
-                0
-            }%`;
+            `${analyticsSummaryData.answer_rate ?? 0}%`;
     }
-
 
     if (averageConfidence) {
-
         averageConfidence.innerText =
-            analyticsSummaryData.average_confidence ??
-            0;
+            analyticsSummaryData.average_confidence ?? 0;
     }
-
 
     if (averageResponseTime) {
-
         averageResponseTime.innerText =
-            `${
-                analyticsSummaryData.average_response_time ??
-                0
-            } s`;
+            `${analyticsSummaryData.average_response_time ?? 0} s`;
     }
 
-
     if (lowConfidenceCount) {
-
         lowConfidenceCount.innerText =
             analyticsLowConfidenceData.length;
     }
@@ -1994,74 +1173,43 @@ function renderAnalyticsInsights() {
        ----------------------------------------- */
 
     const retrievedDocuments =
-        document.getElementById(
-            "retrievedDocuments"
-        );
-
+        document.getElementById("retrievedDocuments");
 
     const averageDistance =
-        document.getElementById(
-            "averageDistance"
-        );
-
+        document.getElementById("averageDistance");
 
     const bestDistance =
-        document.getElementById(
-            "bestDistance"
-        );
-
+        document.getElementById("bestDistance");
 
     const worstDistance =
-        document.getElementById(
-            "worstDistance"
-        );
-
+        document.getElementById("worstDistance");
 
     if (retrievedDocuments) {
-
         retrievedDocuments.innerText =
-            analyticsRetrievalData
-                .total_retrieved_documents ??
-            0;
+            analyticsRetrievalData.total_retrieved_documents ?? 0;
     }
-
 
     if (averageDistance) {
-
         averageDistance.innerText =
-            analyticsRetrievalData
-                .average_retrieval_distance ??
-            0;
+            analyticsRetrievalData.average_retrieval_distance ?? 0;
     }
-
 
     if (bestDistance) {
 
         const value =
-            analyticsRetrievalData
-                .best_retrieval_distance;
-
+            analyticsRetrievalData.best_retrieval_distance;
 
         bestDistance.innerText =
-            value === null ||
-            value === undefined
-                ? "N/A"
-                : Number(value).toFixed(4);
+            value == null ? "N/A" : Number(value).toFixed(4);
     }
-
 
     if (worstDistance) {
 
         const value =
-            analyticsRetrievalData
-                .worst_retrieval_distance;
-
+            analyticsRetrievalData.worst_retrieval_distance;
 
         worstDistance.innerText =
-            value === null ||
-            value === undefined
-                ? "N/A"
-                : Number(value).toFixed(4);
+            value == null ? "N/A" : Number(value).toFixed(4);
     }
 
 
@@ -2069,262 +1217,20 @@ function renderAnalyticsInsights() {
        QUERY TYPE DISTRIBUTION
        ----------------------------------------- */
 
-    const queryTypeContainer =
-        document.getElementById(
-            "queryTypeAnalytics"
-        );
-
-
-    if (queryTypeContainer) {
-
-        const statistics =
-            analyticsQueryTypesData
-                .query_type_statistics ||
-            {};
-
-
-        const entries =
-            Object.entries(
-                statistics
-            );
-
-
-        if (!entries.length) {
-
-            queryTypeContainer.innerHTML = `
-                <div class="analytics-empty">
-                    No query-type data available.
-                </div>
-            `;
-
-        } else {
-
-            const total =
-                entries.reduce(
-                    function(
-                        sum,
-                        item
-                    ) {
-
-                        return sum +
-                            Number(
-                                item[1] || 0
-                            );
-                    },
-                    0
-                );
-
-
-            queryTypeContainer.innerHTML =
-                entries
-                    .sort(
-                        function(
-                            a,
-                            b
-                        ) {
-
-                            return Number(
-                                b[1]
-                            ) -
-                            Number(
-                                a[1]
-                            );
-                        }
-                    )
-                    .map(
-                        function(item) {
-
-                            const name =
-                                item[0];
-
-
-                            const count =
-                                Number(
-                                    item[1] || 0
-                                );
-
-
-                            const percentage =
-                                total > 0
-                                    ? (
-                                        count /
-                                        total
-                                    ) * 100
-                                    : 0;
-
-
-                            return `
-                                <div>
-
-                                    <div
-                                        class="analytics-list-row"
-                                    >
-
-                                        <span
-                                            class="analytics-list-name"
-                                        >
-                                            ${escapeHTML(
-                                                name
-                                            )}
-                                        </span>
-
-                                        <span
-                                            class="analytics-list-value"
-                                        >
-                                            ${count}
-                                        </span>
-
-                                    </div>
-
-                                    <div
-                                        class="analytics-progress"
-                                    >
-
-                                        <div
-                                            class="analytics-progress-bar"
-                                            style="width:${percentage}%"
-                                        ></div>
-
-                                    </div>
-
-                                </div>
-                            `;
-                        }
-                    )
-                    .join("");
-        }
-    }
+    renderAnalyticsDistribution(
+        "queryTypeAnalytics",
+        analyticsQueryTypesData.query_type_statistics
+    );
 
 
     /* -----------------------------------------
        DOMAIN DISTRIBUTION
        ----------------------------------------- */
 
-    const domainContainer =
-        document.getElementById(
-            "domainAnalytics"
-        );
-
-
-    if (domainContainer) {
-
-        const statistics =
-            analyticsDomainsData
-                .domain_statistics ||
-            {};
-
-
-        const entries =
-            Object.entries(
-                statistics
-            );
-
-
-        if (!entries.length) {
-
-            domainContainer.innerHTML = `
-                <div class="analytics-empty">
-                    No domain data available.
-                </div>
-            `;
-
-        } else {
-
-            const total =
-                entries.reduce(
-                    function(
-                        sum,
-                        item
-                    ) {
-
-                        return sum +
-                            Number(
-                                item[1] || 0
-                            );
-                    },
-                    0
-                );
-
-
-            domainContainer.innerHTML =
-                entries
-                    .sort(
-                        function(
-                            a,
-                            b
-                        ) {
-
-                            return Number(
-                                b[1]
-                            ) -
-                            Number(
-                                a[1]
-                            );
-                        }
-                    )
-                    .map(
-                        function(item) {
-
-                            const name =
-                                item[0];
-
-
-                            const count =
-                                Number(
-                                    item[1] || 0
-                                );
-
-
-                            const percentage =
-                                total > 0
-                                    ? (
-                                        count /
-                                        total
-                                    ) * 100
-                                    : 0;
-
-
-                            return `
-                                <div>
-
-                                    <div
-                                        class="analytics-list-row"
-                                    >
-
-                                        <span
-                                            class="analytics-list-name"
-                                        >
-                                            ${escapeHTML(
-                                                name
-                                            )}
-                                        </span>
-
-                                        <span
-                                            class="analytics-list-value"
-                                        >
-                                            ${count}
-                                        </span>
-
-                                    </div>
-
-                                    <div
-                                        class="analytics-progress"
-                                    >
-
-                                        <div
-                                            class="analytics-progress-bar"
-                                            style="width:${percentage}%"
-                                        ></div>
-
-                                    </div>
-
-                                </div>
-                            `;
-                        }
-                    )
-                    .join("");
-        }
-    }
+    renderAnalyticsDistribution(
+        "domainAnalytics",
+        analyticsDomainsData.domain_statistics
+    );
 
 
     /* -----------------------------------------
@@ -2332,35 +1238,15 @@ function renderAnalyticsInsights() {
        ----------------------------------------- */
 
     const dailyContainer =
-        document.getElementById(
-            "dailyAnalytics"
-        );
-
+        document.getElementById("dailyAnalytics");
 
     if (dailyContainer) {
 
         const statistics =
-            analyticsDailyData
-                .daily_statistics ||
-            {};
+            analyticsDailyData.daily_statistics || {};
 
-
-        const entries =
-            Object.entries(
-                statistics
-            )
-            .sort(
-                function(
-                    a,
-                    b
-                ) {
-
-                    return a[0].localeCompare(
-                        b[0]
-                    );
-                }
-            );
-
+        const entries = Object.entries(statistics)
+            .sort((a, b) => a[0].localeCompare(b[0]));
 
         if (!entries.length) {
 
@@ -2372,102 +1258,60 @@ function renderAnalyticsInsights() {
 
         } else {
 
-            const maxQueries =
-                Math.max(
-                    ...entries.map(
-                        function(item) {
+            const maxQueries = Math.max(
+                ...entries.map(item =>
+                    Number(item[1].total_queries || 0)
+                ),
+                1
+            );
 
-                            return Number(
-                                item[1]
-                                    .total_queries ||
-                                0
-                            );
-                        }
-                    ),
-                    1
-                );
+            dailyContainer.innerHTML = entries.map(item => {
 
+                const date = item[0];
 
-            dailyContainer.innerHTML =
-                entries
-                    .map(
-                        function(item) {
+                const total =
+                    Number(item[1].total_queries || 0);
 
-                            const date =
-                                item[0];
+                const percentage =
+                    (total / maxQueries) * 100;
 
+                return `
+                    <div class="daily-stat-row">
 
-                            const total =
-                                Number(
-                                    item[1]
-                                        .total_queries ||
-                                    0
-                                );
+                        <div class="daily-date">
+                            ${escapeHTML(date)}
+                        </div>
 
+                        <div class="daily-bar-area">
+                            <div
+                                class="daily-bar"
+                                style="width:${percentage}%"
+                            ></div>
+                        </div>
 
-                            const percentage =
-                                (
-                                    total /
-                                    maxQueries
-                                ) * 100;
+                        <div class="daily-count">
+                            ${total}
+                        </div>
 
+                    </div>
+                `;
 
-                            return `
-                                <div
-                                    class="daily-stat-row"
-                                >
-
-                                    <div
-                                        class="daily-date"
-                                    >
-                                        ${escapeHTML(
-                                            date
-                                        )}
-                                    </div>
-
-                                    <div
-                                        class="daily-bar-area"
-                                    >
-
-                                        <div
-                                            class="daily-bar"
-                                            style="width:${percentage}%"
-                                        ></div>
-
-                                    </div>
-
-                                    <div
-                                        class="daily-count"
-                                    >
-                                        ${total}
-                                    </div>
-
-                                </div>
-                            `;
-                        }
-                    )
-                    .join("");
+            }).join("");
         }
     }
 
 
     /* -----------------------------------------
-       COMMON USER QUERIES
+       COMMON QUERIES
        ----------------------------------------- */
 
     const commonQueriesContainer =
-        document.getElementById(
-            "commonQueriesAnalytics"
-        );
-
+        document.getElementById("commonQueriesAnalytics");
 
     if (commonQueriesContainer) {
 
         const queries =
-            analyticsCommonQueriesData
-                .common_queries ||
-            [];
-
+            analyticsCommonQueriesData.common_queries || [];
 
         if (!queries.length) {
 
@@ -2480,870 +1324,526 @@ function renderAnalyticsInsights() {
         } else {
 
             commonQueriesContainer.innerHTML =
-                queries
-                    .slice(
-                        0,
-                        10
-                    )
-                    .map(
-                        function(item) {
+                queries.slice(0, 10).map(item => `
+                    <div class="analytics-list-row">
 
-                            return `
-                                <div
-                                    class="analytics-list-row"
-                                >
+                        <span class="analytics-list-name">
+                            ${escapeHTML(item.query || "Unknown query")}
+                        </span>
 
-                                    <span
-                                        class="analytics-list-name"
-                                    >
+                        <span class="analytics-list-value">
+                            ${Number(item.count || 0)}
+                        </span>
 
-                                        ${escapeHTML(
-                                            item.query ||
-                                            "Unknown query"
-                                        )}
-
-                                    </span>
-
-                                    <span
-                                        class="analytics-list-value"
-                                    >
-
-                                        ${item.count || 0}
-
-                                    </span>
-
-                                </div>
-                            `;
-                        }
-                    )
-                    .join("");
+                    </div>
+                `).join("");
         }
     }
 }
 
 
 /* =========================================================
-   M4.1 UPDATE ANALYTICS DISPLAY
+   16. ANALYTICS DISTRIBUTION HELPER
+   ========================================================= */
+
+function renderAnalyticsDistribution(
+    elementId,
+    statistics
+) {
+
+    const container =
+        document.getElementById(elementId);
+
+    if (!container) {
+        return;
+    }
+
+    const entries =
+        Object.entries(statistics || {});
+
+    if (!entries.length) {
+
+        container.innerHTML = `
+            <div class="analytics-empty">
+                No data available.
+            </div>
+        `;
+
+        return;
+    }
+
+    const total = entries.reduce(
+        (sum, item) => sum + Number(item[1] || 0),
+        0
+    );
+
+    container.innerHTML = entries
+        .sort((a, b) => Number(b[1]) - Number(a[1]))
+        .map(item => {
+
+            const name = item[0];
+            const count = Number(item[1] || 0);
+
+            const percentage =
+                total > 0 ? (count / total) * 100 : 0;
+
+            return `
+                <div>
+
+                    <div class="analytics-list-row">
+
+                        <span class="analytics-list-name">
+                            ${escapeHTML(name)}
+                        </span>
+
+                        <span class="analytics-list-value">
+                            ${count}
+                        </span>
+
+                    </div>
+
+                    <div class="analytics-progress">
+
+                        <div
+                            class="analytics-progress-bar"
+                            style="width:${percentage}%"
+                        ></div>
+
+                    </div>
+
+                </div>
+            `;
+
+        }).join("");
+}
+
+
+/* =========================================================
+   17. UPDATE ANALYTICS DISPLAY
    ========================================================= */
 
 function updateAnalyticsDisplay() {
 
     const totalQueries =
-        document.getElementById(
-            "totalQueries"
-        );
-
+        document.getElementById("totalQueries");
 
     const answeredQueries =
-        document.getElementById(
-            "answeredQueries"
-        );
-
+        document.getElementById("answeredQueries");
 
     const unansweredQueries =
-        document.getElementById(
-            "unansweredQueries"
-        );
-
+        document.getElementById("unansweredQueries");
 
     const clarificationQueries =
-        document.getElementById(
-            "clarificationQueries"
-        );
-
+        document.getElementById("clarificationQueries");
 
     const knowledgeGapCount =
-        document.getElementById(
-            "knowledgeGapCount"
-        );
+        document.getElementById("knowledgeGapCount");
 
 
-    /* -----------------------------------------
-       TOTAL
-       ----------------------------------------- */
+    const total = analyticsRecords.length;
 
-    const total =
-        analyticsRecords.length;
+    const answered = analyticsRecords.filter(
+        record => Boolean(record.answered)
+    ).length;
 
+    const unanswered = total - answered;
 
-    /* -----------------------------------------
-       ANSWERED
-       ----------------------------------------- */
+    const clarifications = analyticsRecords.filter(
+        record => Boolean(record.needs_clarification)
+    ).length;
 
-    const answered =
-        analyticsRecords.filter(
-            function(record) {
+    const knowledgeGaps = analyticsRecords.filter(
+        record => Boolean(record.knowledge_gap)
+    ).length;
 
-                return Boolean(
-                    record.answered
-                );
-            }
-        ).length;
-
-
-    /* -----------------------------------------
-       UNANSWERED
-       ----------------------------------------- */
-
-    const unanswered =
-        analyticsRecords.filter(
-            function(record) {
-
-                return !Boolean(
-                    record.answered
-                );
-            }
-        ).length;
-
-
-    /* -----------------------------------------
-       CLARIFICATIONS
-       ----------------------------------------- */
-
-    const clarifications =
-        analyticsRecords.filter(
-            function(record) {
-
-                return Boolean(
-                    record.needs_clarification
-                );
-            }
-        ).length;
-
-
-    /* -----------------------------------------
-       KNOWLEDGE GAPS
-       ----------------------------------------- */
-
-    const knowledgeGaps =
-        analyticsRecords.filter(
-            function(record) {
-
-                return Boolean(
-                    record.knowledge_gap
-                );
-            }
-        ).length;
-
-
-    /* -----------------------------------------
-       UPDATE KPI CARDS
-       ----------------------------------------- */
 
     if (totalQueries) {
-
-        totalQueries.innerText =
-            total;
+        totalQueries.innerText = total;
     }
-
 
     if (answeredQueries) {
-
-        answeredQueries.innerText =
-            answered;
+        answeredQueries.innerText = answered;
     }
-
 
     if (unansweredQueries) {
-
-        unansweredQueries.innerText =
-            unanswered;
+        unansweredQueries.innerText = unanswered;
     }
-
 
     if (clarificationQueries) {
-
-        clarificationQueries.innerText =
-            clarifications;
+        clarificationQueries.innerText = clarifications;
     }
-
 
     if (knowledgeGapCount) {
-
-        knowledgeGapCount.innerText =
-            knowledgeGaps;
+        knowledgeGapCount.innerText = knowledgeGaps;
     }
 
 
-    /* -----------------------------------------
-       TABLE
-       ----------------------------------------- */
-
     renderAnalyticsTable();
-
-
-    /* -----------------------------------------
-       KNOWLEDGE GAPS
-       ----------------------------------------- */
-
-    renderKnowledgeGaps(
-        analyticsRecords
-    );
+    renderKnowledgeGaps(analyticsRecords);
 }
 
 
 /* =========================================================
-   M4.1 FILTER INITIALIZATION
+   18. ANALYTICS FILTER INITIALIZATION
    ========================================================= */
 
 function initializeAnalyticsFilters() {
 
-    document
-        .querySelectorAll(
-            ".analytics-filter"
-        )
-        .forEach(
-            function(button) {
+    document.querySelectorAll(".analytics-filter")
+        .forEach(button => {
 
-                button.addEventListener(
-                    "click",
-                    function() {
+            button.addEventListener("click", function() {
 
-                        document
-                            .querySelectorAll(
-                                ".analytics-filter"
-                            )
-                            .forEach(
-                                function(item) {
+                document.querySelectorAll(".analytics-filter")
+                    .forEach(item => {
+                        item.classList.remove("active");
+                    });
 
-                                    item.classList.remove(
-                                        "active"
-                                    );
-                                }
-                            );
+                this.classList.add("active");
 
+                currentAnalyticsFilter =
+                    this.dataset.filter || "all";
 
-                        this.classList.add(
-                            "active"
-                        );
-
-
-                        currentAnalyticsFilter =
-                            this.dataset.filter;
-
-
-                        renderAnalyticsTable();
-                    }
-                );
-            }
-        );
+                renderAnalyticsTable();
+            });
+        });
 }
 
 
 /* =========================================================
-   M4.1 REFRESH BUTTON
+   19. ANALYTICS REFRESH BUTTON
    ========================================================= */
 
 function initializeAnalyticsRefreshButton() {
 
-    const refreshAnalyticsButton =
-        document.getElementById(
-            "refreshAnalyticsButton"
-        );
+    const button =
+        document.getElementById("refreshAnalyticsButton");
 
-
-    if (!refreshAnalyticsButton) {
-
+    if (!button) {
         return;
     }
 
+    button.onclick = async function(event) {
 
-    refreshAnalyticsButton.onclick =
-        async function(event) {
+        event.preventDefault();
 
-            event.preventDefault();
-
-
-            /*
-             * Refresh does not create a new session.
-             */
-
-            await loadAnalytics();
-        };
+        await loadAnalytics();
+    };
 }
 
 
 /* =========================================================
-   M4.1 FILTER LOGIC
+   20. FILTER ANALYTICS RECORDS
    ========================================================= */
 
 function filterAnalyticsRecords() {
 
-    if (
-        currentAnalyticsFilter ===
-        "all"
-    ) {
-
+    if (currentAnalyticsFilter === "all") {
         return analyticsRecords;
     }
 
+    return analyticsRecords.filter(record => {
 
-    return analyticsRecords.filter(
-        function(record) {
+        const answered = Boolean(record.answered);
+        const gap = Boolean(record.knowledge_gap);
 
-            const answered =
-                Boolean(
-                    record.answered
-                );
+        const queryType = String(
+            record.query_type || ""
+        ).toLowerCase();
 
-
-            const gap =
-                Boolean(
-                    record.knowledge_gap
-                );
-
-
-            const queryType =
-                String(
-                    record.query_type ||
-                    ""
-                ).toLowerCase();
-
-
-            if (
-                currentAnalyticsFilter ===
-                "answered"
-            ) {
-
-                return answered;
-            }
-
-
-            if (
-                currentAnalyticsFilter ===
-                "unanswered"
-            ) {
-
-                return !answered;
-            }
-
-
-            if (
-                currentAnalyticsFilter ===
-                "gap"
-            ) {
-
-                return gap;
-            }
-
-
-            if (
-                currentAnalyticsFilter ===
-                "factual"
-            ) {
-
-                return queryType.includes(
-                    "factual"
-                );
-            }
-
-
-            if (
-                currentAnalyticsFilter ===
-                "procedural"
-            ) {
-
-                return queryType.includes(
-                    "procedural"
-                );
-            }
-
-
-            if (
-                currentAnalyticsFilter ===
-                "ambiguous"
-            ) {
-
-                return queryType.includes(
-                    "ambiguous"
-                );
-            }
-
-
-            return true;
+        if (currentAnalyticsFilter === "answered") {
+            return answered;
         }
-    );
+
+        if (currentAnalyticsFilter === "unanswered") {
+            return !answered;
+        }
+
+        if (currentAnalyticsFilter === "gap") {
+            return gap;
+        }
+
+        if (currentAnalyticsFilter === "factual") {
+            return queryType.includes("factual");
+        }
+
+        if (currentAnalyticsFilter === "procedural") {
+            return queryType.includes("procedural");
+        }
+
+        if (currentAnalyticsFilter === "ambiguous") {
+            return queryType.includes("ambiguous");
+        }
+
+        return true;
+    });
 }
 
 
 /* =========================================================
-   M4.1 ANALYTICS TABLE
+   21. ANALYTICS TABLE
    ========================================================= */
 
 function renderAnalyticsTable() {
 
-    const analyticsTableBody =
-        document.getElementById(
-            "analyticsTableBody"
-        );
+    const tableBody =
+        document.getElementById("analyticsTableBody");
 
+    if (!tableBody) {
+        return;
+    }
 
-    if (!analyticsTableBody) {
+    const records = filterAnalyticsRecords();
+
+    if (!records.length) {
+
+        tableBody.innerHTML = `
+            <tr>
+                <td colspan="7">
+                    <div class="analytics-empty">
+                        No analytics records found for this session.
+                    </div>
+                </td>
+            </tr>
+        `;
 
         return;
     }
 
+    const sortedRecords = [...records].sort((a, b) => {
 
-    const records =
-        filterAnalyticsRecords();
+        const timeA = new Date(a.timestamp).getTime();
+        const timeB = new Date(b.timestamp).getTime();
 
+        return timeB - timeA;
+    });
 
-    if (!records.length) {
+    tableBody.innerHTML = sortedRecords.map(record => {
 
-        analyticsTableBody.innerHTML = `
+        const timestamp =
+            formatAnalyticsTime(record.timestamp);
+
+        const query =
+            record.query || "N/A";
+
+        const queryType =
+            record.query_type || "N/A";
+
+        const confidence =
+            Number(record.confidence);
+
+        const confidenceText =
+            Number.isNaN(confidence)
+                ? "N/A"
+                : confidence.toFixed(2);
+
+        const answered =
+            Boolean(record.answered);
+
+        const knowledgeGap =
+            Boolean(record.knowledge_gap);
+
+        const documents =
+            Array.isArray(record.retrieved_documents)
+                ? record.retrieved_documents.length
+                : 0;
+
+        return `
 
             <tr>
 
-                <td colspan="7">
+                <td>
+                    ${escapeHTML(timestamp)}
+                </td>
 
-                    <div class="analytics-empty">
-
-                        No analytics records found
-                        for this session.
-
+                <td>
+                    <div class="analytics-query">
+                        ${escapeHTML(query)}
                     </div>
+                </td>
 
+                <td>
+                    <span class="analytics-type">
+                        ${escapeHTML(queryType)}
+                    </span>
+                </td>
+
+                <td>
+                    <span class="analytics-confidence">
+                        ${confidenceText}
+                    </span>
+                </td>
+
+                <td>
+                    ${
+                        answered
+                            ? `
+                                <span class="analytics-answered">
+                                    ✓ Answered
+                                </span>
+                            `
+                            : `
+                                <span class="analytics-unanswered">
+                                    ✕ Unanswered
+                                </span>
+                            `
+                    }
+                </td>
+
+                <td>
+                    ${
+                        knowledgeGap
+                            ? `
+                                <span class="analytics-gap">
+                                    GAP DETECTED
+                                </span>
+                            `
+                            : `
+                                <span class="analytics-no-gap">
+                                    ✓ No gap
+                                </span>
+                            `
+                    }
+                </td>
+
+                <td>
+                    ${documents}
                 </td>
 
             </tr>
 
         `;
 
-        return;
-    }
-
-
-    /*
-     * Newest first.
-     */
-
-    const sortedRecords =
-        [...records].sort(
-            function(
-                a,
-                b
-            ) {
-
-                const timeA =
-                    new Date(
-                        a.timestamp
-                    ).getTime();
-
-
-                const timeB =
-                    new Date(
-                        b.timestamp
-                    ).getTime();
-
-
-                return timeB -
-                    timeA;
-            }
-        );
-
-
-    analyticsTableBody.innerHTML =
-        sortedRecords
-            .map(
-                function(record) {
-
-                    const timestamp =
-                        formatAnalyticsTime(
-                            record.timestamp
-                        );
-
-
-                    const query =
-                        record.query ||
-                        "N/A";
-
-
-                    const queryType =
-                        record.query_type ||
-                        "N/A";
-
-
-                    const confidence =
-                        Number(
-                            record.confidence
-                        );
-
-
-                    const confidenceText =
-                        isNaN(
-                            confidence
-                        )
-                            ? "N/A"
-                            : confidence.toFixed(
-                                2
-                            );
-
-
-                    const answered =
-                        Boolean(
-                            record.answered
-                        );
-
-
-                    const knowledgeGap =
-                        Boolean(
-                            record.knowledge_gap
-                        );
-
-
-                    const documents =
-                        Array.isArray(
-                            record.retrieved_documents
-                        )
-                            ? record
-                                .retrieved_documents
-                                .length
-                            : 0;
-
-
-                    return `
-
-                        <tr>
-
-                            <td>
-                                ${escapeHTML(
-                                    timestamp
-                                )}
-                            </td>
-
-
-                            <td>
-
-                                <div
-                                    class="analytics-query"
-                                >
-
-                                    ${escapeHTML(
-                                        query
-                                    )}
-
-                                </div>
-
-                            </td>
-
-
-                            <td>
-
-                                <span
-                                    class="analytics-type"
-                                >
-
-                                    ${escapeHTML(
-                                        queryType
-                                    )}
-
-                                </span>
-
-                            </td>
-
-
-                            <td>
-
-                                <span
-                                    class="analytics-confidence"
-                                >
-
-                                    ${confidenceText}
-
-                                </span>
-
-                            </td>
-
-
-                            <td>
-
-                                ${
-                                    answered
-                                        ? `
-                                            <span
-                                                class="analytics-answered"
-                                            >
-                                                ✓ Answered
-                                            </span>
-                                        `
-                                        : `
-                                            <span
-                                                class="analytics-unanswered"
-                                            >
-                                                ✕ Unanswered
-                                            </span>
-                                        `
-                                }
-
-                            </td>
-
-
-                            <td>
-
-                                ${
-                                    knowledgeGap
-                                        ? `
-                                            <span
-                                                class="analytics-gap"
-                                            >
-                                                GAP DETECTED
-                                            </span>
-                                        `
-                                        : `
-                                            <span
-                                                class="analytics-no-gap"
-                                            >
-                                                ✓ No gap
-                                            </span>
-                                        `
-                                }
-
-                            </td>
-
-
-                            <td>
-
-                                ${documents}
-
-                            </td>
-
-                        </tr>
-                    `;
-                }
-            )
-            .join("");
+    }).join("");
 }
 
 
 /* =========================================================
-   M4.1 KNOWLEDGE GAPS
+   22. KNOWLEDGE GAP DETECTION
    ========================================================= */
 
-function renderKnowledgeGaps(
-    sessionRecords
-) {
+function renderKnowledgeGaps(sessionRecords) {
 
     const knowledgeGapList =
-        document.getElementById(
-            "knowledgeGapList"
-        );
-
+        document.getElementById("knowledgeGapList");
 
     if (!knowledgeGapList) {
-
         return;
     }
 
-
-    /*
-     * Only current-session records.
-     */
-
-    const gaps =
-        sessionRecords.filter(
-            function(record) {
-
-                return Boolean(
-                    record.knowledge_gap
-                );
-            }
-        );
-
+    const gaps = sessionRecords.filter(
+        record => Boolean(record.knowledge_gap)
+    );
 
     if (!gaps.length) {
 
         knowledgeGapList.innerHTML = `
-
             <div class="analytics-empty">
-
-                ✓ No knowledge gaps detected
-                in this session.
-
+                ✓ No knowledge gaps detected in this session.
             </div>
-
         `;
 
         return;
     }
 
+    const gapMap = new Map();
 
-    /*
-     * Group repeated questions.
-     */
+    gaps.forEach(gap => {
 
-    const gapMap =
-        new Map();
+        const query =
+            String(gap.query || "Unknown query");
 
+        if (gapMap.has(query)) {
 
-    gaps.forEach(
-        function(gap) {
+            gapMap.get(query).count++;
 
-            const query =
-                String(
-                    gap.query ||
-                    "Unknown query"
-                );
+        } else {
 
+            gapMap.set(query, {
 
-            if (
-                gapMap.has(
-                    query
-                )
-            ) {
+                query: query,
 
-                const current =
-                    gapMap.get(
-                        query
-                    );
+                queryType:
+                    gap.query_type || "N/A",
 
+                count: 1
 
-                current.count++;
-
-            } else {
-
-                gapMap.set(
-                    query,
-                    {
-                        query:
-                            query,
-
-                        queryType:
-                            gap.query_type ||
-                            "N/A",
-
-                        count:
-                            1
-                    }
-                );
-            }
+            });
         }
-    );
-
+    });
 
     const groupedGaps =
-        Array.from(
-            gapMap.values()
-        )
-        .sort(
-            function(
-                a,
-                b
-            ) {
-
-                return b.count -
-                    a.count;
-            }
-        );
-
+        Array.from(gapMap.values())
+            .sort((a, b) => b.count - a.count);
 
     knowledgeGapList.innerHTML =
-        groupedGaps
-            .map(
-                function(item) {
+        groupedGaps.map(item => {
 
-                    return `
+            return `
 
-                        <div
-                            class="knowledge-gap-item"
-                        >
+                <div class="knowledge-gap-item">
 
-                            <div
-                                class="knowledge-gap-query"
-                            >
+                    <div class="knowledge-gap-query">
+                        ${escapeHTML(item.query)}
+                    </div>
 
-                                ${escapeHTML(
-                                    item.query
-                                )}
+                    <div class="knowledge-gap-type">
 
-                            </div>
+                        ${escapeHTML(item.queryType)}
 
+                        ·
 
-                            <div
-                                class="knowledge-gap-type"
-                            >
+                        ${item.count}
 
-                                ${escapeHTML(
-                                    item.queryType
-                                )}
+                        occurrence${item.count === 1 ? "" : "s"}
 
-                                ·
+                    </div>
 
-                                ${item.count}
+                </div>
 
-                                occurrence${
-                                    item.count === 1
-                                        ? ""
-                                        : "s"
-                                }
+            `;
 
-                            </div>
-
-                        </div>
-
-                    `;
-                }
-            )
-            .join("");
+        }).join("");
 }
 
 
 /* =========================================================
-   M4.1 TIME FORMAT
+   23. ANALYTICS TIME FORMAT
    ========================================================= */
 
-function formatAnalyticsTime(
-    timestamp
-) {
+function formatAnalyticsTime(timestamp) {
 
     if (!timestamp) {
-
         return "N/A";
     }
 
+    const date = new Date(timestamp);
 
-    const date =
-        new Date(
-            timestamp
-        );
-
-
-    if (
-        isNaN(
-            date.getTime()
-        )
-    ) {
-
-        return String(
-            timestamp
-        );
+    if (Number.isNaN(date.getTime())) {
+        return String(timestamp);
     }
-
 
     return date.toLocaleString();
 }
 
 
-/* ==========================================
-   START SPEECH FROM RESULT
-   ========================================== */
+/* =========================================================
+   24. SPEECH FROM RESULT
+   ========================================================= */
 
 function startSpeechFromResult() {
 
     if (!currentAnswerText) {
-
         return;
     }
 
-
-    speakText(
-        currentAnswerText
-    );
+    speakText(currentAnswerText);
 }
 
 
-/* ==========================================
-   WEB SPEECH API
-   ========================================== */
+/* =========================================================
+   25. WEB SPEECH RECOGNITION
+   ========================================================= */
 
 function initializeSpeechRecognition() {
 
@@ -3351,232 +1851,153 @@ function initializeSpeechRecognition() {
         window.SpeechRecognition ||
         window.webkitSpeechRecognition;
 
-
     if (!SpeechRecognition) {
 
-        console.warn(
-            "Web Speech API is not supported."
-        );
+        console.warn("Web Speech API is not supported.");
 
         return false;
     }
 
+    recognition = new SpeechRecognition();
 
-    recognition =
-        new SpeechRecognition();
-
-
-    recognition.continuous =
-        false;
-
-    recognition.interimResults =
-        true;
-
-    recognition.lang =
-        "en-US";
+    recognition.continuous = false;
+    recognition.interimResults = true;
+    recognition.lang = "en-US";
 
 
-    recognition.onstart =
-        function() {
+    recognition.onstart = function() {
 
-            usingWebSpeech =
-                true;
+        usingWebSpeech = true;
+        isListening = true;
 
-            isListening =
-                true;
+        const voiceButton =
+            document.getElementById("voiceButton");
+
+        const queryInput =
+            document.getElementById("queryInput");
+
+        if (voiceButton) {
+
+            voiceButton.innerText = "⏹";
+
+            voiceButton.classList.add("recording");
+        }
+
+        if (queryInput) {
+            queryInput.placeholder =
+                "Listening... speak your question";
+        }
+    };
 
 
-            const voiceButton =
-                document.getElementById(
-                    "voiceButton"
-                );
+    recognition.onresult = function(event) {
+
+        const queryInput =
+            document.getElementById("queryInput");
+
+        let transcript = "";
+
+        for (
+            let i = event.resultIndex;
+            i < event.results.length;
+            i++
+        ) {
+
+            transcript +=
+                event.results[i][0].transcript;
+        }
+
+        if (queryInput) {
+            queryInput.value = transcript.trim();
+        }
+    };
 
 
-            const queryInput =
-                document.getElementById(
-                    "queryInput"
-                );
+    recognition.onend = async function() {
 
+        const queryInput =
+            document.getElementById("queryInput");
 
-            if (voiceButton) {
+        resetVoice();
 
-                voiceButton.innerText =
-                    "⏹";
+        if (
+            queryInput &&
+            queryInput.value.trim()
+        ) {
 
-                voiceButton.classList.add(
-                    "recording"
-                );
+            queryInput.placeholder =
+                "Question captured. Getting AI answer...";
+
+            await askQuestion();
+
+        } else {
+
+            const result =
+                document.getElementById("result");
+
+            if (result) {
+                result.innerHTML =
+                    "⚠ No speech detected. Please try again.";
             }
+        }
+    };
 
 
-            if (queryInput) {
+    recognition.onerror = function(event) {
 
-                queryInput.placeholder =
-                    "Listening... speak your question";
+        console.error(
+            "Web Speech API error:",
+            event.error
+        );
+
+        resetVoice();
+
+        if (event.error === "not-allowed") {
+
+            alert("Please allow microphone access in Chrome.");
+
+        } else if (event.error === "no-speech") {
+
+            const result =
+                document.getElementById("result");
+
+            if (result) {
+                result.innerHTML =
+                    "⚠ No speech detected. Please try again.";
             }
-        };
-
-
-    recognition.onresult =
-        function(event) {
-
-            const queryInput =
-                document.getElementById(
-                    "queryInput"
-                );
-
-
-            let transcript =
-                "";
-
-
-            for (
-                let i =
-                    event.resultIndex;
-
-                i <
-                    event.results.length;
-
-                i++
-            ) {
-
-                transcript +=
-                    event.results[i][0].transcript;
-            }
-
-
-            if (queryInput) {
-
-                queryInput.value =
-                    transcript.trim();
-            }
-        };
-
-
-    recognition.onend =
-        async function() {
-
-            const queryInput =
-                document.getElementById(
-                    "queryInput"
-                );
-
-
-            resetVoice();
-
-
-            if (
-                queryInput &&
-                queryInput.value.trim()
-            ) {
-
-                queryInput.placeholder =
-                    "Question captured. Getting AI answer...";
-
-
-                await askQuestion();
-
-            } else {
-
-                const result =
-                    document.getElementById(
-                        "result"
-                    );
-
-
-                if (result) {
-
-                    result.innerHTML =
-                        "⚠ No speech detected. Please try again.";
-                }
-            }
-        };
-
-
-    recognition.onerror =
-        function(event) {
-
-            console.error(
-                "Web Speech API error:",
-                event.error
-            );
-
-
-            resetVoice();
-
-
-            if (
-                event.error ===
-                "not-allowed"
-            ) {
-
-                alert(
-                    "Please allow microphone access in Chrome."
-                );
-
-            } else if (
-                event.error ===
-                "no-speech"
-            ) {
-
-                const result =
-                    document.getElementById(
-                        "result"
-                    );
-
-
-                if (result) {
-
-                    result.innerHTML =
-                        "⚠ No speech detected. Please try again.";
-                }
-            }
-        };
-
+        }
+    };
 
     return true;
 }
 
 
-/* ==========================================
-   MICROPHONE
-   ========================================== */
+/* =========================================================
+   26. MICROPHONE INPUT
+   ========================================================= */
 
 async function startVoiceInput() {
 
     const queryInput =
-        document.getElementById(
-            "queryInput"
-        );
-
+        document.getElementById("queryInput");
 
     if (!queryInput) {
-
         return;
     }
 
-
-    if (
-        usingWebSpeech &&
-        isListening
-    ) {
+    if (usingWebSpeech && isListening) {
 
         recognition.stop();
 
         return;
     }
 
-
-    if (
-        recognition &&
-        !isListening
-    ) {
+    if (recognition && !isListening) {
 
         try {
 
             queryInput.placeholder =
                 "Listening... speak your question";
-
 
             recognition.start();
 
@@ -3591,48 +2012,34 @@ async function startVoiceInput() {
         }
     }
 
-
     await startWhisperRecording();
 }
 
 
-/* ==========================================
-   WHISPER FALLBACK
-   ========================================== */
+/* =========================================================
+   27. WHISPER FALLBACK
+   ========================================================= */
 
 async function startWhisperRecording() {
 
     const queryInput =
-        document.getElementById(
-            "queryInput"
-        );
-
+        document.getElementById("queryInput");
 
     const voiceButton =
-        document.getElementById(
-            "voiceButton"
-        );
+        document.getElementById("voiceButton");
 
-
-    if (
-        !queryInput ||
-        !voiceButton
-    ) {
-
+    if (!queryInput || !voiceButton) {
         return;
     }
-
 
     if (isListening) {
 
         if (mediaRecorder) {
-
             mediaRecorder.stop();
         }
 
         return;
     }
-
 
     if (
         !navigator.mediaDevices ||
@@ -3646,7 +2053,6 @@ async function startWhisperRecording() {
         return;
     }
 
-
     try {
 
         const stream =
@@ -3654,165 +2060,97 @@ async function startWhisperRecording() {
                 audio: true
             });
 
+        audioChunks = [];
 
-        audioChunks =
-            [];
-
-
-        let mimeType =
-            "audio/webm";
-
+        let mimeType = "audio/webm";
 
         if (
-            MediaRecorder.isTypeSupported &&
-            MediaRecorder.isTypeSupported(
-                "audio/webm"
-            )
+            MediaRecorder.isTypeSupported("audio/webm")
         ) {
 
-            mimeType =
-                "audio/webm";
+            mimeType = "audio/webm";
 
         } else if (
-            MediaRecorder.isTypeSupported &&
-            MediaRecorder.isTypeSupported(
-                "audio/ogg"
-            )
+            MediaRecorder.isTypeSupported("audio/ogg")
         ) {
 
-            mimeType =
-                "audio/ogg";
+            mimeType = "audio/ogg";
         }
 
-
-        mediaRecorder =
-            new MediaRecorder(
-                stream,
-                {
-                    mimeType:
-                        mimeType
-                }
-            );
-
-
-        isListening =
-            true;
-
-
-        voiceButton.innerText =
-            "⏹";
-
-
-        voiceButton.classList.add(
-            "recording"
+        mediaRecorder = new MediaRecorder(
+            stream,
+            { mimeType }
         );
 
+        isListening = true;
+
+        voiceButton.innerText = "⏹";
+
+        voiceButton.classList.add("recording");
 
         queryInput.placeholder =
             "Listening... speak your question";
 
 
-        mediaRecorder.ondataavailable =
-            function(event) {
+        mediaRecorder.ondataavailable = function(event) {
 
-                if (
-                    event.data.size > 0
-                ) {
-
-                    audioChunks.push(
-                        event.data
-                    );
-                }
-            };
+            if (event.data.size > 0) {
+                audioChunks.push(event.data);
+            }
+        };
 
 
-        mediaRecorder.onstop =
-            async function() {
+        mediaRecorder.onstop = async function() {
 
-                stream
-                    .getTracks()
-                    .forEach(
-                        track =>
-                            track.stop()
-                    );
+            stream.getTracks().forEach(track => {
+                track.stop();
+            });
 
+            resetVoice();
 
-                resetVoice();
+            const audioBlob = new Blob(
+                audioChunks,
+                { type: mimeType }
+            );
 
-
-                const audioBlob =
-                    new Blob(
-                        audioChunks,
-                        {
-                            type:
-                                mimeType
-                        }
-                    );
-
-
-                await sendAudioToWhisper(
-                    audioBlob
-                );
-            };
-
+            await sendAudioToWhisper(audioBlob);
+        };
 
         mediaRecorder.start();
 
-
     } catch (error) {
 
-        console.error(
-            "Microphone error:",
-            error
-        );
-
+        console.error("Microphone error:", error);
 
         alert(
             "Please allow microphone access in Chrome."
         );
-
 
         resetVoice();
     }
 }
 
 
-/* ==========================================
-   SEND AUDIO TO WHISPER
-   ========================================== */
+/* =========================================================
+   28. SEND AUDIO TO WHISPER
+   ========================================================= */
 
-async function sendAudioToWhisper(
-    audioBlob
-) {
+async function sendAudioToWhisper(audioBlob) {
 
     const queryInput =
-        document.getElementById(
-            "queryInput"
-        );
-
+        document.getElementById("queryInput");
 
     const result =
-        document.getElementById(
-            "result"
-        );
+        document.getElementById("result");
 
-
-    if (
-        !queryInput ||
-        !result
-    ) {
-
+    if (!queryInput || !result) {
         return;
     }
-
 
     queryInput.placeholder =
         "Converting speech to text...";
 
-
-    const formData =
-        new FormData();
-
+    const formData = new FormData();
 
     formData.append(
         "file",
@@ -3820,38 +2158,26 @@ async function sendAudioToWhisper(
         "voice_input.webm"
     );
 
-
     try {
 
-        const response =
-            await fetch(
-                `${API_URL}/transcribe`,
-                {
-                    method:
-                        "POST",
+        const response = await fetch(
+            `${API_URL}/transcribe`,
+            {
+                method: "POST",
+                body: formData
+            }
+        );
 
-                    body:
-                        formData
-                }
-            );
-
-
-        const data =
-            await response.json();
-
+        const data = await response.json();
 
         if (!response.ok) {
 
             throw new Error(
-                data.detail ||
-                "Transcription failed"
+                data.detail || "Transcription failed"
             );
         }
 
-
-        queryInput.value =
-            data.text || "";
-
+        queryInput.value = data.text || "";
 
         if (
             !data.text ||
@@ -3861,33 +2187,25 @@ async function sendAudioToWhisper(
             result.innerHTML =
                 "⚠ No speech detected. Please try again.";
 
-
             queryInput.placeholder =
                 "Type your question or use the microphone...";
-
 
             return;
         }
 
-
         queryInput.placeholder =
             "Question captured. Getting AI answer...";
 
-
         await askQuestion();
-
 
     } catch (error) {
 
-        console.error(
-            "Whisper error:",
-            error
-        );
+        console.error("Whisper error:", error);
 
-
-        result.innerHTML =
-            "❌ Speech-to-text failed. Please try again.";
-
+        result.innerHTML = `
+            ❌ Speech-to-text failed.
+            ${escapeHTML(error.message)}
+        `;
 
         queryInput.placeholder =
             "Type your question or use the microphone...";
@@ -3895,41 +2213,27 @@ async function sendAudioToWhisper(
 }
 
 
-/* ==========================================
-   RESET MICROPHONE
-   ========================================== */
+/* =========================================================
+   29. RESET MICROPHONE
+   ========================================================= */
 
 function resetVoice() {
 
     const voiceButton =
-        document.getElementById(
-            "voiceButton"
-        );
-
+        document.getElementById("voiceButton");
 
     const queryInput =
-        document.getElementById(
-            "queryInput"
-        );
+        document.getElementById("queryInput");
 
-
-    isListening =
-        false;
-
-    usingWebSpeech =
-        false;
-
+    isListening = false;
+    usingWebSpeech = false;
 
     if (voiceButton) {
 
-        voiceButton.innerText =
-            "🎙";
+        voiceButton.innerText = "🎙";
 
-        voiceButton.classList.remove(
-            "recording"
-        );
+        voiceButton.classList.remove("recording");
     }
-
 
     if (queryInput) {
 
@@ -3939,20 +2243,13 @@ function resetVoice() {
 }
 
 
-/* ==========================================
-   TEXT TO SPEECH
-   ========================================== */
+/* =========================================================
+   30. TEXT TO SPEECH
+   ========================================================= */
 
-function speakText(
-    text
-) {
+function speakText(text) {
 
-    if (
-        !(
-            "speechSynthesis"
-            in window
-        )
-    ) {
+    if (!("speechSynthesis" in window)) {
 
         console.warn(
             "Text-to-Speech is not supported."
@@ -3961,353 +2258,207 @@ function speakText(
         return;
     }
 
-
     stopSpeech();
 
-
-    const cleanText =
-        String(text)
-            .replace(
-                /<[^>]*>/g,
-                ""
-            )
-            .replace(
-                /\n/g,
-                " "
-            )
-            .trim();
-
+    const cleanText = String(text)
+        .replace(/<[^>]*>/g, "")
+        .replace(/\n/g, " ")
+        .trim();
 
     if (!cleanText) {
-
         return;
     }
 
-
     speechQueue =
-        cleanText
-            .match(
-                /[^.!?]+[.!?]+|[^.!?]+$/g
-            )
-            ?.map(
-                sentence =>
-                    sentence.trim()
-            ) ||
+        cleanText.match(/[^.!?]+[.!?]+|[^.!?]+$/g)
+            ?.map(sentence => sentence.trim()) ||
         [cleanText];
 
-
-    speechIndex =
-        0;
-
-    isSpeechPaused =
-        false;
-
+    speechIndex = 0;
+    isSpeechPaused = false;
 
     speakNextPart();
 }
 
 
-/* ==========================================
-   SPEAK NEXT PART
-   ========================================== */
+/* =========================================================
+   31. SPEAK NEXT PART
+   ========================================================= */
 
 function speakNextPart() {
 
-    if (
-        !(
-            "speechSynthesis"
-            in window
-        )
-    ) {
-
+    if (!("speechSynthesis" in window)) {
         return;
     }
 
+    if (speechIndex >= speechQueue.length) {
 
-    if (
-        speechIndex >=
-        speechQueue.length
-    ) {
-
-        currentSpeech =
-            null;
+        currentSpeech = null;
 
         return;
     }
-
 
     if (isSpeechPaused) {
-
         return;
     }
 
-
-    const text =
-        speechQueue[
-            speechIndex
-        ];
-
+    const text = speechQueue[speechIndex];
 
     currentSpeech =
-        new SpeechSynthesisUtterance(
-            text
-        );
-
+        new SpeechSynthesisUtterance(text);
 
     const voiceSelect =
-        document.getElementById(
-            "voiceSelect"
-        );
-
+        document.getElementById("voiceSelect");
 
     const voices =
         window.speechSynthesis.getVoices();
 
+    if (voiceSelect && voiceSelect.value) {
 
-    if (
-        voiceSelect &&
-        voiceSelect.value
-    ) {
-
-        const selectedVoice =
-            voices.find(
-                voice =>
-                    voice.name ===
-                    voiceSelect.value
-            );
-
+        const selectedVoice = voices.find(
+            voice => voice.name === voiceSelect.value
+        );
 
         if (selectedVoice) {
 
-            currentSpeech.voice =
-                selectedVoice;
+            currentSpeech.voice = selectedVoice;
 
-
-            currentSpeech.lang =
-                selectedVoice.lang;
+            currentSpeech.lang = selectedVoice.lang;
         }
 
     } else {
 
-        currentSpeech.lang =
-            "en-US";
+        currentSpeech.lang = "en-US";
     }
 
+    currentSpeech.rate = 1;
+    currentSpeech.pitch = 1;
+    currentSpeech.volume = 1;
 
-    currentSpeech.rate =
-        1;
+    currentSpeech.onend = function() {
 
-    currentSpeech.pitch =
-        1;
+        if (!isSpeechPaused) {
 
-    currentSpeech.volume =
-        1;
+            speechIndex++;
 
+            speakNextPart();
+        }
+    };
 
-    currentSpeech.onend =
-        function() {
+    currentSpeech.onerror = function(event) {
 
-            if (
-                !isSpeechPaused
-            ) {
+        console.error("TTS error:", event);
+    };
 
-                speechIndex++;
-
-                speakNextPart();
-            }
-        };
-
-
-    currentSpeech.onerror =
-        function(event) {
-
-            console.error(
-                "TTS error:",
-                event
-            );
-        };
-
-
-    window.speechSynthesis.speak(
-        currentSpeech
-    );
+    window.speechSynthesis.speak(currentSpeech);
 }
 
 
-/* ==========================================
-   LOAD VOICES
-   ========================================== */
+/* =========================================================
+   32. LOAD VOICES
+   ========================================================= */
 
 function loadVoices() {
 
-    if (
-        !(
-            "speechSynthesis"
-            in window
-        )
-    ) {
-
+    if (!("speechSynthesis" in window)) {
         return;
     }
-
 
     const voiceSelect =
-        document.getElementById(
-            "voiceSelect"
-        );
-
+        document.getElementById("voiceSelect");
 
     if (!voiceSelect) {
-
         return;
     }
-
 
     const voices =
         window.speechSynthesis.getVoices();
 
-
     if (!voices.length) {
-
         return;
     }
 
+    const currentValue = voiceSelect.value;
 
-    const currentValue =
-        voiceSelect.value;
+    voiceSelect.innerHTML = "";
 
-
-    voiceSelect.innerHTML =
-        "";
-
-
-    const englishVoices =
-        voices.filter(
-            voice =>
-                voice.lang
-                    .toLowerCase()
-                    .startsWith("en")
-        );
-
-
-    const availableVoices =
-        englishVoices.length
-            ? englishVoices
-            : voices;
-
-
-    availableVoices.forEach(
-        function(voice) {
-
-            const option =
-                document.createElement(
-                    "option"
-                );
-
-
-            option.value =
-                voice.name;
-
-
-            option.textContent =
-                `${voice.name} (${voice.lang})`;
-
-
-            voiceSelect.appendChild(
-                option
-            );
-        }
+    const englishVoices = voices.filter(
+        voice =>
+            voice.lang.toLowerCase().startsWith("en")
     );
 
+    const availableVoices =
+        englishVoices.length ? englishVoices : voices;
+
+    availableVoices.forEach(voice => {
+
+        const option =
+            document.createElement("option");
+
+        option.value = voice.name;
+
+        option.textContent =
+            `${voice.name} (${voice.lang})`;
+
+        voiceSelect.appendChild(option);
+    });
 
     if (
         currentValue &&
         availableVoices.some(
-            voice =>
-                voice.name ===
-                currentValue
+            voice => voice.name === currentValue
         )
     ) {
-
-        voiceSelect.value =
-            currentValue;
+        voiceSelect.value = currentValue;
     }
 }
 
 
-/* ==========================================
-   VOICE LIST UPDATE
-   ========================================== */
+/* =========================================================
+   33. VOICE LIST UPDATE
+   ========================================================= */
 
-if (
-    "speechSynthesis"
-    in window
-) {
+if ("speechSynthesis" in window) {
 
     window.speechSynthesis.onvoiceschanged =
-        function() {
-
-            loadVoices();
-        };
+        loadVoices;
 }
 
 
-/* ==========================================
-   PAUSE SPEECH
-   ========================================== */
+/* =========================================================
+   34. PAUSE SPEECH
+   ========================================================= */
 
 function pauseSpeech() {
 
-    if (
-        !(
-            "speechSynthesis"
-            in window
-        )
-    ) {
-
+    if (!("speechSynthesis" in window)) {
         return;
     }
 
+    if (window.speechSynthesis.speaking) {
 
-    if (
-        window.speechSynthesis.speaking
-    ) {
-
-        isSpeechPaused =
-            true;
-
+        isSpeechPaused = true;
 
         window.speechSynthesis.pause();
     }
 }
 
 
-/* ==========================================
-   RESUME SPEECH
-   ========================================== */
+/* =========================================================
+   35. RESUME SPEECH
+   ========================================================= */
 
 function resumeSpeech() {
 
-    if (
-        !(
-            "speechSynthesis"
-            in window
-        )
-    ) {
-
+    if (!("speechSynthesis" in window)) {
         return;
     }
 
-
     if (isSpeechPaused) {
 
-        isSpeechPaused =
-            false;
+        isSpeechPaused = false;
 
-
-        if (
-            window.speechSynthesis.paused
-        ) {
+        if (window.speechSynthesis.paused) {
 
             window.speechSynthesis.resume();
 
@@ -4319,68 +2470,31 @@ function resumeSpeech() {
 }
 
 
-/* ==========================================
-   STOP SPEECH
-   ========================================== */
+/* =========================================================
+   36. STOP SPEECH
+   ========================================================= */
 
 function stopSpeech() {
 
-    if (
-        !(
-            "speechSynthesis"
-            in window
-        )
-    ) {
-
+    if (!("speechSynthesis" in window)) {
         return;
     }
 
+    isSpeechPaused = false;
 
-    isSpeechPaused =
-        false;
+    speechQueue = [];
 
+    speechIndex = 0;
 
-    speechQueue =
-        [];
-
-
-    speechIndex =
-        0;
-
-
-    currentSpeech =
-        null;
-
+    currentSpeech = null;
 
     window.speechSynthesis.cancel();
 }
 
 
-/* ==========================================
-   SECURITY
-   ========================================== */
-
-function escapeHTML(
-    text
-) {
-
-    const div =
-        document.createElement(
-            "div"
-        );
-
-
-    div.textContent =
-        String(text);
-
-
-    return div.innerHTML;
-}
-
-
-/* ==========================================
-   INITIALIZE APPLICATION
-   ========================================== */
+/* =========================================================
+   37. INITIALIZE APPLICATION
+   ========================================================= */
 
 function initializeApp() {
 
@@ -4389,90 +2503,75 @@ function initializeApp() {
     );
 
 
-    /* --------------------------------------
+    /* -----------------------------------------
        SPEECH
-       -------------------------------------- */
+       ----------------------------------------- */
 
     initializeSpeechRecognition();
 
     loadVoices();
 
 
-    /* --------------------------------------
+    /* -----------------------------------------
        UPLOAD BUTTON
-       -------------------------------------- */
+       ----------------------------------------- */
 
     const uploadButton =
-        document.getElementById(
-            "uploadButton"
-        );
-
+        document.getElementById("uploadButton");
 
     if (uploadButton) {
 
-        uploadButton.onclick =
-            function(event) {
+        uploadButton.onclick = function(event) {
 
-                event.preventDefault();
+            event.preventDefault();
 
-                uploadFile();
-            };
+            uploadFile();
+        };
     }
 
 
-    /* --------------------------------------
+    /* -----------------------------------------
        ASK BUTTON
-       -------------------------------------- */
+       ----------------------------------------- */
 
     const askButton =
-        document.getElementById(
-            "askButton"
-        );
-
+        document.getElementById("askButton");
 
     if (askButton) {
 
-        askButton.onclick =
-            function(event) {
+        askButton.onclick = function(event) {
 
-                event.preventDefault();
+            event.preventDefault();
 
-                askQuestion();
-            };
+            askQuestion();
+        };
     }
 
 
-    /* --------------------------------------
+    /* -----------------------------------------
        MICROPHONE BUTTON
-       -------------------------------------- */
+       ----------------------------------------- */
 
     const voiceButton =
-        document.getElementById(
-            "voiceButton"
-        );
-
+        document.getElementById("voiceButton");
 
     if (voiceButton) {
 
-        voiceButton.onclick =
-            function(event) {
+        voiceButton.onclick = function(event) {
 
-                event.preventDefault();
+            event.preventDefault();
 
-                startVoiceInput();
-            };
+            startVoiceInput();
+        };
     }
 
 
-    /* --------------------------------------
-       ENTER KEY FOR QUERY
-       -------------------------------------- */
+    /* -----------------------------------------
+       QUERY ENTER KEY
+       ----------------------------------------- */
 
     const queryInput =
-        document.getElementById(
-            "queryInput"
-        );
-
+        document.getElementById("queryInput");
 
     if (queryInput) {
 
@@ -4494,37 +2593,30 @@ function initializeApp() {
     }
 
 
-    /* ======================================
-       M3.1 CLARIFICATION BUTTON
-       ====================================== */
+    /* -----------------------------------------
+       CLARIFICATION BUTTON
+       ----------------------------------------- */
 
     const clarificationButton =
-        document.getElementById(
-            "clarificationButton"
-        );
-
+        document.getElementById("clarificationButton");
 
     if (clarificationButton) {
 
-        clarificationButton.onclick =
-            function(event) {
+        clarificationButton.onclick = function(event) {
 
-                event.preventDefault();
+            event.preventDefault();
 
-                submitClarification();
-            };
+            submitClarification();
+        };
     }
 
 
-    /* ======================================
-       M3.1 CLARIFICATION ENTER KEY
-       ====================================== */
+    /* -----------------------------------------
+       CLARIFICATION ENTER KEY
+       ----------------------------------------- */
 
     const clarificationInput =
-        document.getElementById(
-            "clarificationInput"
-        );
-
+        document.getElementById("clarificationInput");
 
     if (clarificationInput) {
 
@@ -4546,176 +2638,130 @@ function initializeApp() {
     }
 
 
-    /* ======================================
-       EXISTING TTS CONTROLS
-       ====================================== */
+    /* -----------------------------------------
+       TEXT TO SPEECH CONTROLS
+       ----------------------------------------- */
 
     const startSpeechButton =
-        document.getElementById(
-            "startSpeechButton"
-        );
-
+        document.getElementById("startSpeechButton");
 
     if (startSpeechButton) {
 
-        startSpeechButton.onclick =
-            function(event) {
+        startSpeechButton.onclick = function(event) {
 
-                event.preventDefault();
+            event.preventDefault();
 
-                startSpeechFromResult();
-            };
+            startSpeechFromResult();
+        };
     }
 
 
     const pauseSpeechButton =
-        document.getElementById(
-            "pauseSpeechButton"
-        );
-
+        document.getElementById("pauseSpeechButton");
 
     if (pauseSpeechButton) {
 
-        pauseSpeechButton.onclick =
-            function(event) {
+        pauseSpeechButton.onclick = function(event) {
 
-                event.preventDefault();
+            event.preventDefault();
 
-                pauseSpeech();
-            };
+            pauseSpeech();
+        };
     }
 
 
     const resumeSpeechButton =
-        document.getElementById(
-            "resumeSpeechButton"
-        );
-
+        document.getElementById("resumeSpeechButton");
 
     if (resumeSpeechButton) {
 
-        resumeSpeechButton.onclick =
-            function(event) {
+        resumeSpeechButton.onclick = function(event) {
 
-                event.preventDefault();
+            event.preventDefault();
 
-                resumeSpeech();
-            };
+            resumeSpeech();
+        };
     }
 
 
     const stopSpeechButton =
-        document.getElementById(
-            "stopSpeechButton"
-        );
-
+        document.getElementById("stopSpeechButton");
 
     if (stopSpeechButton) {
 
-        stopSpeechButton.onclick =
-            function(event) {
+        stopSpeechButton.onclick = function(event) {
 
-                event.preventDefault();
+            event.preventDefault();
 
-                stopSpeech();
-            };
+            stopSpeech();
+        };
     }
 
 
-    /* --------------------------------------
+    /* -----------------------------------------
        VOICE SELECT
-       -------------------------------------- */
+       ----------------------------------------- */
 
     const voiceSelect =
-        document.getElementById(
-            "voiceSelect"
-        );
-
+        document.getElementById("voiceSelect");
 
     if (voiceSelect) {
 
-        voiceSelect.onchange =
-            function() {
+        voiceSelect.onchange = function() {
 
-                if (
-                    currentAnswerText &&
-                    window.speechSynthesis &&
-                    window.speechSynthesis.speaking
-                ) {
+            if (
+                currentAnswerText &&
+                window.speechSynthesis &&
+                window.speechSynthesis.speaking
+            ) {
 
-                    speakText(
-                        currentAnswerText
-                    );
-                }
-            };
+                speakText(currentAnswerText);
+            }
+        };
     }
 
 
-    /* ======================================
+    /* -----------------------------------------
        HIDE M3 PANELS AT START
-       ====================================== */
+       ----------------------------------------- */
 
     const clarificationPanel =
-        document.getElementById(
-            "clarificationPanel"
-        );
-
+        document.getElementById("clarificationPanel");
 
     if (clarificationPanel) {
-
-        clarificationPanel.style.display =
-            "none";
+        clarificationPanel.style.display = "none";
     }
-
 
     const transparencyPanel =
-        document.getElementById(
-            "transparencyPanel"
-        );
-
+        document.getElementById("transparencyPanel");
 
     if (transparencyPanel) {
-
-        transparencyPanel.style.display =
-            "none";
+        transparencyPanel.style.display = "none";
     }
 
 
-    /* ======================================
+    /* -----------------------------------------
        M4.1 ANALYTICS
-       ====================================== */
+       ----------------------------------------- */
 
     initializeAnalyticsFilters();
 
     initializeAnalyticsRefreshButton();
 
-
-    /*
-     * First load:
-     *
-     * Existing backend records are treated
-     * as old records.
-     *
-     * Current session starts at ZERO.
-     */
-
     loadAnalytics();
 
 
     console.log(
-        "Buttons, TTS controls and M4.1 analytics connected successfully."
+        "Buttons, speech controls and M4.1 analytics connected successfully."
     );
 }
 
 
-/* ==========================================
-   START APPLICATION
-   ========================================== */
+/* =========================================================
+   38. START APPLICATION
+   ========================================================= */
 
-if (
-    document.readyState ===
-    "loading"
-) {
+if (document.readyState === "loading") {
 
     document.addEventListener(
         "DOMContentLoaded",
