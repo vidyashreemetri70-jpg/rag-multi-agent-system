@@ -288,7 +288,7 @@ async function uploadFile() {
 
                     Please make sure FastAPI is running on
                     <strong>
-                        http://127.0.0.1:8000
+                        https://rag-multi-agent-system.onrender.com
                     </strong>
                 `;
             }
