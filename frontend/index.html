@@ -2537,7 +2537,13 @@
 <script>
 
 const API_URL =
-    "http://127.0.0.1:8000";
+    "https://rag-multi-agent-system.onrender.com";
+
+const SESSION_ID =
+    sessionStorage.getItem("rag_session_id") || crypto.randomUUID();
+sessionStorage.setItem("rag_session_id", SESSION_ID);
+
+    
 
 
 /* =========================================================
@@ -2816,7 +2822,8 @@ async function askQuestion() {
                     },
 
                     body: JSON.stringify({
-                        query: query
+                        query: query,
+                        session_id: SESSION_ID
                     })
                 }
             );
